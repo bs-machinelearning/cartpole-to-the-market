@@ -1,6 +1,7 @@
 {
   "seed": 0,
   "eval_episodes": 100,
+  "code_version" : 3,
   "owner": "Stefan",
   "run_log": "results/run_log.csv",
   "model_dir": "models",
