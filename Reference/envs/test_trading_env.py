@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 from gymnasium.utils.env_checker import check_env
 
-from Reference.envs import ENV_ID, TradingEnv, run_policy
+from Reference.envs import ENV_ID, LONG, TradingEnv, run_policy
 
 # Toy series: seven closing prices, six daily log returns.
 #   day      0     1     2     3      4      5      6
@@ -364,6 +364,58 @@ def test_reset_starts_flat_again_after_an_episode_that_ended_long():
     second = run_policy(env, ALWAYS_LONG)
     assert second == first
     assert second[0]["cost"] == pytest.approx(COST, abs=1e-15)  # so entering costs again
+
+
+def test_starting_long_and_staying_long_pays_no_entry_cost():
+    env = make(COST_BPS)
+    obs, _ = env.reset(options={"position": LONG})
+    assert obs[K] == 1  # the agent sees the position it carries in
+    history = run_policy(env, ALWAYS_LONG, start_position=LONG)
+    assert [row["cost"] for row in history] == [0.0] * 5
+    assert total(history) == pytest.approx(3 * UP + DOWN, abs=1e-15)  # buy and hold, no entry cost
+
+
+def test_starting_long_and_going_flat_pays_one_cost():
+    history = run_policy(make(COST_BPS), ALWAYS_FLAT, start_position=LONG)
+    assert [row["trade"] for row in history] == [1, 0, 0, 0, 0]
+    assert total(history) == pytest.approx(-COST, abs=1e-15)
+
+
+def test_two_windows_carrying_the_position_equal_one_window():
+    # The continuous record: test window 1 (days 1-2), then window 2 (days 3-5) starting from
+    # window 1's last position, must give exactly the same days as one window over days 1-5.
+    whole = run_policy(make(COST_BPS), ORACLE)
+    first = run_policy(make(COST_BPS, days=[1, 2]), ORACLE[:2])
+    second = run_policy(make(COST_BPS, days=[3, 4, 5]), ORACLE[2:], start_position=first[-1]["position"])
+    keys = ["day", "position", "trade", "cost", "net_return"]
+    assert [{k: r[k] for k in keys} for r in first + second] == [{k: r[k] for k in keys} for r in whole]
+
+
+def test_two_windows_carrying_the_position_equal_one_window_on_random_cases():
+    rng = np.random.default_rng(8)
+    for _ in range(200):
+        returns = rng.normal(0, 0.01, 80)
+        actions = rng.integers(2, size=70).tolist()
+        cut = int(rng.integers(1, 70))
+        whole = run_policy(make(COST_BPS, returns, k=10), actions)
+        first = run_policy(make(COST_BPS, returns, k=10, days=list(range(10, 10 + cut))), actions[:cut])
+        second = run_policy(make(COST_BPS, returns, k=10, days=list(range(10 + cut, 80))), actions[cut:],
+                            start_position=first[-1]["position"])
+        assert [r["net_return"] for r in first + second] == [r["net_return"] for r in whole]
+
+
+def test_plain_reset_starts_flat_after_a_reset_that_started_long():
+    env = make(COST_BPS)
+    env.reset(options={"position": LONG})
+    obs, _ = env.reset()
+    assert obs[K] == 0
+    assert run_policy(env, ALWAYS_LONG)[0]["cost"] == pytest.approx(COST, abs=1e-15)
+
+
+@pytest.mark.parametrize("bad", [2, -1, 0.5, True, "1", None])
+def test_bad_start_positions_are_rejected(bad):
+    with pytest.raises(ValueError):
+        make(COST_BPS).reset(options={"position": bad})
 
 
 def test_records_of_an_earlier_run_survive_a_second_run_on_the_same_env():

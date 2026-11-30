@@ -26,6 +26,11 @@ after the last day is not sold, so no exit cost is charged at the end.
 Days that are not listed are stepped over: a position held across a gap pays
 nothing for crossing it and neither earns nor loses the returns of the skipped
 days. On scattered days the wealth path is therefore not a calendar equity curve.
+
+Side check (``half=True``): a third action, 2, holds half of wealth in the asset
+and half in cash. Its reward is the exact log change of that wealth,
+log(1 + (exp(r) - 1) / 2); a half position is reset to half at each close at no
+cost. Actions 0 and 1 keep their meaning and their rewards, bit for bit.
 """
 
 from __future__ import annotations
@@ -36,7 +41,8 @@ import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-FLAT, LONG = 0, 1
+FLAT, LONG, HALF = 0, 1, 2
+POSITION = (0, 1, 0.5)  # action -> share of wealth in the asset; HALF needs half=True
 
 
 class TradingEnv(gym.Env):
@@ -62,11 +68,17 @@ class TradingEnv(gym.Env):
         them in percent). A fixed number, not a statistic estimated from data,
         so it cannot leak information.
     dates : optional labels, one per entry of log_returns, copied into the records.
+    half : if True, action 2 holds half of wealth in the asset ({0, 1/2, 1} side
+        check). Off by default; actions 0 and 1 are unchanged either way.
 
     Observation: ``[r(j-k), ..., r(j-1), position]``, plus ``r(j)`` when peek is on.
-    Action: 0 = flat, 1 = long. It is the position to hold, so repeating it is free.
+    Action: 0 = flat, 1 = long (2 = half, only with half=True). It is the position
+    to hold, so repeating it is free.
     Episode: starts flat on the first day of ``days`` and ends (truncated) after
-    the last one. The observation returned with that last step is the window
+    the last one. To carry a position over from the previous test window, so the
+    out-of-sample record is continuous, call ``reset(options={"position": 1})``
+    (or ``run_policy(..., start_position=1)``): the first day then pays a cost
+    only if the agent changes that position. Plain ``reset()`` starts flat. The observation returned with that last step is the window
     ending on the last day; its peek slot, if any, is 0.
 
     Records: ``history`` holds one dict per day traded in the current episode and
@@ -76,7 +88,7 @@ class TradingEnv(gym.Env):
 
     metadata = {"render_modes": []}
 
-    def __init__(self, log_returns, *, k, cost_bps, days, peek=False, obs_scale=100.0, dates=None):
+    def __init__(self, log_returns, *, k, cost_bps, days, peek=False, obs_scale=100.0, dates=None, half=False):
         super().__init__()
         returns = np.array(log_returns, dtype=np.float64)  # a private copy
         if returns.ndim != 1:
@@ -107,10 +119,11 @@ class TradingEnv(gym.Env):
         self.k = k
         self.cost = float(cost_bps) / 10_000
         self.peek = bool(peek)
+        self.half = bool(half)
         self.obs_scale = float(obs_scale)
         self.dates = None if dates is None else list(dates)  # by position, whatever index a Series carries
 
-        self.action_space = spaces.Discrete(2)
+        self.action_space = spaces.Discrete(3 if self.half else 2)
         size = k + 1 + int(self.peek)
         limit = float(np.finfo(np.float32).max)  # no real bound on a return; finite keeps check_env quiet
         self.observation_space = spaces.Box(-limit, limit, shape=(size,), dtype=np.float32)
@@ -122,8 +135,12 @@ class TradingEnv(gym.Env):
 
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)  # no randomness here: same data and actions give the same rewards
+        start = (options or {}).get("position", FLAT)
+        allowed = (0, 1, 0.5) if self.half else (0, 1)  # positions held, as in the records
+        if isinstance(start, bool) or start not in allowed:
+            raise ValueError(f'options["position"] must be one of {allowed}, got {start!r}')
         self._step = 0
-        self._position = FLAT
+        self._position = 0.5 if start == 0.5 else int(start)
         self._log_wealth = 0.0
         self.history = []
         return self._observation(), {}
@@ -132,13 +149,14 @@ class TradingEnv(gym.Env):
         if self._step >= len(self.days):
             raise RuntimeError("the episode is over: call reset() before step()")
         if not self.action_space.contains(action):
-            raise ValueError(f"action must be 0 (flat) or 1 (long), got {action!r}")
-        target = int(action)
+            raise ValueError(f"action must be 0 (flat), 1 (long){' or 2 (half)' if self.half else ''}, got {action!r}")
+        target = POSITION[int(action)]
         day = int(self.days[self._step])
 
         trade = abs(target - self._position)
         cost = self.cost * trade
-        gross = target * float(self._returns[day])
+        r = float(self._returns[day])
+        gross = math.log1p(0.5 * math.expm1(r)) if target == 0.5 else target * r  # 0 and 1: exactly as before
         reward = gross - cost
 
         self._position = target
@@ -176,20 +194,21 @@ class TradingEnv(gym.Env):
         return obs
 
 
-def run_policy(env, policy):
+def run_policy(env, policy, start_position=FLAT):
     """Play one episode and return the per-day records (``env.history``).
 
     ``policy`` is either a function ``observation -> action`` or a ready-made
     list of actions, exactly one per day of the window. Baselines and scripted
     checks should go through here, so they pay the same costs under the same
-    rules as an agent.
+    rules as an agent. ``start_position`` is the position held coming into the
+    window: the last position of the previous test window, for a continuous record.
     """
     scripted = not callable(policy)
     if scripted:
         actions = list(policy)
         if len(actions) != len(env.unwrapped.days):
             raise ValueError(f"{len(actions)} actions given for a window of {len(env.unwrapped.days)} days")
-    obs, _ = env.reset()
+    obs, _ = env.reset(options={"position": start_position})
     step, done = 0, False
     while not done:
         obs, _, terminated, truncated, _ = env.step(actions[step] if scripted else policy(obs))
