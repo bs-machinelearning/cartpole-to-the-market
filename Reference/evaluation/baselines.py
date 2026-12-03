@@ -9,9 +9,15 @@ same costs under the same timing rule, and is scored with ``metrics``.
 - Always flat: never invested; earns the risk-free rate, which
   ``metrics.sleeve_simple_returns`` adds on flat days.
 - Random trader (secondary): the agent's own positions shifted in time by a
-  random number of days, wrapping around. Same time invested, almost the same
-  number of trades; only the link between timing and price moves is broken.
-  1,000 draws with fixed seeds 0-999.
+  random number of days between 21 and n - 21, wrapping around. Same time
+  invested, almost the same number of trades; only the link between timing and
+  price moves is broken. 1,000 draws with fixed seeds 0-999.
+
+  Why at least 21 days either way: the agent decides at day t's close from the
+  last 20 returns. A copy moved earlier by 1-20 days holds positions chosen
+  after seeing the returns they earn (a peek), and a copy moved later by 1-20
+  days is a near-copy of the agent. Both would score too high and make the bar
+  too hard to beat. (Pointed out by Alex, 2 Dec.)
 """
 
 from __future__ import annotations
@@ -19,6 +25,9 @@ from __future__ import annotations
 import numpy as np
 
 N_RANDOM_DRAWS = 1000
+OBSERVATION_WINDOW = 20                # k in the protocol
+MIN_SHIFT = OBSERVATION_WINDOW + 1     # smallest allowed shift, either way
+PASS_P = 0.05
 
 
 # ---------------------------------------------------------------- positions
@@ -40,17 +49,19 @@ def shift_positions(positions, shift):
     return np.roll(pos, int(shift))
 
 
-def random_shift(positions, rng):
+def random_shift(positions, rng, min_shift=MIN_SHIFT):
     """One random-trader draw for one sleeve.
 
-    The shift is drawn uniformly from 1 .. n-1, so the draw is never the agent's
-    own history (a shift of 0 or n would reproduce it exactly).
+    The shift is drawn uniformly from ``min_shift`` .. n - ``min_shift``
+    (both ends included). Because the history wraps around, a shift of s days
+    later is the same as n - s days earlier, so this keeps every draw at least
+    ``min_shift`` days away from the agent's own timing in both directions.
     """
     pos = np.asarray(positions)
     n = pos.size
-    if n < 2:
-        raise ValueError("need at least two days to shift")
-    return shift_positions(pos, rng.integers(1, n))
+    if n < 2 * min_shift:
+        raise ValueError(f"need at least {2 * min_shift} days to shift by {min_shift} or more each way, got {n}")
+    return shift_positions(pos, rng.integers(min_shift, n - min_shift + 1))
 
 
 def random_trader_draw(position_sets, seed):
@@ -69,20 +80,20 @@ def random_trader_draws(position_sets, n_draws=N_RANDOM_DRAWS):
         yield seed, random_trader_draw(position_sets, seed)
 
 
-def random_trader_pvalue(agent_statistic, draw_statistics):
-    """p-value of the random-trader test.
+def random_trader_pvalue(family_best, draw_statistics):
+    """p-value of the random-trader test, and whether it passes.
 
-    ``draw_statistics`` holds, for each draw, the highest daily excess-return
-    Sharpe ratio over every configuration in the search family (so the test is
-    corrected for the number of tries). p = (1 + draws at or above the agent) /
-    (1 + number of draws). The agent passes if it beats the 95th percentile.
+    Maximum is compared with maximum. ``family_best`` is the highest daily
+    excess-return Sharpe ratio over every configuration in the search family;
+    ``draw_statistics`` holds, for each draw, the same maximum after every
+    configuration's positions are shifted. p = (1 + draws at or above
+    ``family_best``) / (1 + number of draws). The test passes if p <= 0.05.
     """
     d = np.asarray(draw_statistics, dtype=float)
     if d.ndim != 1 or d.size == 0:
         raise ValueError("draw_statistics must be a non-empty 1-D series")
-    p = (1 + int(np.sum(d >= agent_statistic))) / (1 + d.size)
-    passes = bool(agent_statistic > np.percentile(d, 95))
-    return p, passes
+    p = (1 + int(np.sum(d >= family_best))) / (1 + d.size)
+    return p, p <= PASS_P
 
 
 # ---------------------------------------------------------------- through the environment

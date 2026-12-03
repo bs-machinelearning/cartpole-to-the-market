@@ -29,24 +29,52 @@ def test_shift_wraps_around():
     assert list(b.shift_positions([1, 1, 0, 0, 0], 4)) == [1, 0, 0, 0, 1]
 
 
+# A test window is about 126 trading days (six months); positions with some trades.
+WINDOW = np.random.default_rng(42).integers(0, 2, 126)
+
+
 def test_random_shift_keeps_exposure_and_almost_the_trades():
     rng = np.random.default_rng(0)
-    pos = np.array([0, 1, 1, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1])
     for _ in range(200):
-        s = b.random_shift(pos, rng)
-        assert s.sum() == pos.sum()  # same time invested, exactly
+        s = b.random_shift(WINDOW, rng)
+        assert s.sum() == WINDOW.sum()  # same time invested, exactly
         # wrapping can add or remove a change at the seam and at the start
-        assert abs(m.position_changes(s) - m.position_changes(pos)) <= 2
+        assert abs(m.position_changes(s) - m.position_changes(WINDOW)) <= 2
+
+
+def shift_used(shifted_index, n):
+    """Recover the shift from a shifted copy of 0, 1, ..., n-1."""
+    return int((n - shifted_index[0]) % n)
+
+
+def test_no_draw_comes_within_20_days_of_the_agent_either_way():
+    # the agent decides from the last 20 returns: a copy moved earlier by 1-20
+    # days would peek, one moved later by 1-20 days is a near-copy
+    n = 126
+    rng = np.random.default_rng(1)
+    shifts = {shift_used(b.random_shift(np.arange(n), rng), n) for _ in range(5000)}
+    assert min(shifts) == 21 and max(shifts) == n - 21  # both ends are reachable
+    for s in shifts:
+        assert 21 <= s <= n - 21
+        assert min(s, n - s) >= 21  # distance to the agent, measured both ways
+
+
+def test_smallest_window_that_can_be_shifted():
+    rng = np.random.default_rng(2)
+    assert shift_used(b.random_shift(np.arange(42), rng), 42) == 21  # only shift possible
+    with pytest.raises(ValueError):
+        b.random_shift(np.arange(41), rng)
 
 
 def test_random_shift_never_returns_the_agent_itself():
-    pos = np.array([1, 0, 0, 0, 0, 0])  # every non-zero shift moves the single 1
     rng = np.random.default_rng(3)
+    pos = np.zeros(126, dtype=int)
+    pos[0] = 1  # every allowed shift moves the single 1
     assert all(not np.array_equal(b.random_shift(pos, rng), pos) for _ in range(100))
 
 
 def test_draws_are_reproducible_from_their_seed():
-    sets = [np.array([1, 0, 1, 1, 0, 0, 1]), np.array([0, 0, 1, 1, 1, 0, 0])]
+    sets = [WINDOW, WINDOW[::-1].copy()]
     first = dict(b.random_trader_draws(sets, n_draws=5))
     again = dict(b.random_trader_draws(sets, n_draws=5))
     assert list(first) == [0, 1, 2, 3, 4]
@@ -58,15 +86,17 @@ def test_draws_are_reproducible_from_their_seed():
         assert np.array_equal(x, y)
 
 
-def test_random_trader_pvalue():
+def test_random_trader_pvalue_passes_exactly_at_p_005():
     draws = np.arange(1000) / 1000  # 0.000 .. 0.999
-    p, passes = b.random_trader_pvalue(0.9905, draws)
-    assert p == pytest.approx((1 + 9) / 1001)  # 0.991 .. 0.999 are at or above
-    assert passes
+    # 49 draws (0.951 .. 0.999) at or above: p = 50/1001 = 0.04995, passes
+    p, passes = b.random_trader_pvalue(0.9505, draws)
+    assert p == pytest.approx(50 / 1001) and passes
+    # 50 draws (0.950 .. 0.999) at or above: p = 51/1001 = 0.0509, fails
+    p, passes = b.random_trader_pvalue(0.9495, draws)
+    assert p == pytest.approx(51 / 1001) and not passes
     p, passes = b.random_trader_pvalue(0.5, draws)
-    assert p == pytest.approx((1 + 500) / 1001)
-    assert not passes
-    # the agent's own value counts against it when tied
+    assert p == pytest.approx(501 / 1001) and not passes
+    # a tie counts against the family's best
     assert b.random_trader_pvalue(0.999, draws)[0] == pytest.approx(2 / 1001)
 
 
