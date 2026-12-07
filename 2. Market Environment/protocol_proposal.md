@@ -1,6 +1,16 @@
 # Env proposal for the protocol
 
-**From:** Env (Francesco) · **For:** the one-page protocol the Lead circulates on 19 Nov and freezes on 22 Nov · **Status:** proposal, open to counter-proposals
+**From:** Env (Francesco) · **For:** the one-page protocol the Lead circulates on 19 Nov and freezes on 22 Nov · **Status:** the proposal as written on 16 Nov, kept as a record. The text that counts is the Environment section of the Reporting Protocol, in the team document.
+
+> **What changed after this proposal** (note added on 7 Dec 2026). Six of the seven rows of the table were adopted as they are; the Units row was not. These parts further down are out of date. What holds now:
+>
+> - **Long or flat** is the team's own choice, not fixed by the project brief. A long/short result follows from the same positions, so the protocol reports it next to the main result instead of listing "cannot profit from a fall" as a limitation.
+> - **Units.** The environment still produces log returns. Eval converts them to simple returns to build the portfolio, and adds the T-bill rate on cash.
+> - **Still open.** All four questions are settled: four ETFs (SPY, TLT, GLD, DBC), a gap of 20 sessions, the Sharpe ratio on simple excess returns, and 2 bps as the headline cost.
+> - **The cost paragraph** was written with SPY alone in mind. [`cost_yardstick.py`](cost_yardstick.py) applies the same yardstick to the four ETFs over the test period: the median cost is about 0.4 bps for SPY, 0.85 for TLT, 0.7 for GLD and 4.5 for DBC, 1.6 on average. The 2 bps are high for the first three and low for DBC.
+> - **"The early years are probably flattered"** does not hold for the four ETFs. By the same yardstick their average was above 2 bps mainly from 2015 to 2020, when DBC's price was lowest.
+>
+> A {0, ½, 1} side check was added after the meeting of 23 Nov; [`interface.md`](interface.md) describes it.
 
 The plan asks Env for three things: the observation window, the action set and the cost levels. Once frozen they cannot change without counting as a new trial, so each value below comes with its reason and with the alternative we did not pick.
 

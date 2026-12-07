@@ -6,8 +6,9 @@ One notebook per person, named `Firstname.ipynb` (for example `Christina.ipynb`)
 
 ## What is here
 
-- [`interface.md`](interface.md): what the environment takes in, what it gives back, what it assumes, and the open questions for each role.
-- [`protocol_proposal.md`](protocol_proposal.md): Env's proposal for the protocol (observation window, actions, cost levels), with the reason for each value.
+- [`interface.md`](interface.md): what the environment takes in, what it gives back, what it assumes, and how it was checked.
+- [`protocol_proposal.md`](protocol_proposal.md): Env's proposal of 16 Nov for the protocol (observation window, actions, cost levels), with the reason for each value. Kept as a record; the protocol itself is in the team document.
+- [`cost_yardstick.py`](cost_yardstick.py): what one cent of spread and the broker's fee cost on each of the four ETFs, the yardstick behind the 2 bps.
 - [`Francesco.ipynb`](Francesco.ipynb): a tour of the environment on a toy price series and on SPY.
 - [`feasibility.py`](feasibility.py) and [`feasibility.json`](feasibility.json): train PPO and DQN on a synthetic market to check that an agent can learn in this environment.
 
