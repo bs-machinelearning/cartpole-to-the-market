@@ -1,3 +1,5 @@
+import math
+
 import pandas as pd
 
 
@@ -131,6 +133,7 @@ def train_and_test_window(
 
 def train_market_agent(env, config):
     """Fit a PPO or DQN agent on the training environment."""
+    from gymnasium.wrappers import TransformReward
     from stable_baselines3 import DQN, PPO
 
     algorithms = {"PPO": PPO, "DQN": DQN}
@@ -150,6 +153,12 @@ def train_market_agent(env, config):
         value = hp.get(name)
         if isinstance(value, str) and value.startswith("lin_"):
             hp[name] = linear_schedule(float(value[4:]))
+
+    reward_scale = float(config.get("reward_scale", 1.0))
+    if not math.isfinite(reward_scale) or reward_scale <= 0:
+        raise ValueError("The training reward scale must be finite and positive")
+    if reward_scale != 1.0:
+        env = TransformReward(env, lambda reward: reward * reward_scale)
 
     model = algorithms[algorithm](
         "MlpPolicy", env, seed=int(config["seed"]), verbose=0, **hp
