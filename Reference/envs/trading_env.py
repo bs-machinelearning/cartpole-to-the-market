@@ -56,7 +56,9 @@ class TradingEnv(gym.Env):
     k : observation window, the number of past daily returns the agent sees.
     cost_bps : cost of changing position, in basis points of the value traded
         (fee plus half the bid-ask spread). No default on purpose: a forgotten
-        cost would silently become the zero-cost shortcut.
+        cost would silently become the zero-cost shortcut. For the same reason
+        a cost between 0 and 0.01 is refused: it is a decimal (0.0002) typed
+        where basis points (2) were meant.
     days : positions in ``log_returns`` of the days whose return can be earned,
         that is the train or the test window; or the string "all" for every day
         from k on. No default on purpose: a forgotten window would silently mix
@@ -75,11 +77,12 @@ class TradingEnv(gym.Env):
     Action: 0 = flat, 1 = long (2 = half, only with half=True). It is the position
     to hold, so repeating it is free.
     Episode: starts flat on the first day of ``days`` and ends (truncated) after
-    the last one. To carry a position over from the previous test window, so the
-    out-of-sample record is continuous, call ``reset(options={"position": 1})``
-    (or ``run_policy(..., start_position=1)``): the first day then pays a cost
-    only if the agent changes that position. Plain ``reset()`` starts flat. The observation returned with that last step is the window
-    ending on the last day; its peek slot, if any, is 0.
+    the last one. The observation returned with that last step is the window
+    ending on the last day; its peek slot, if any, is 0. To carry a position
+    over from the previous test window, so the out-of-sample record is
+    continuous, call ``reset(options={"position": 1})`` (or
+    ``run_policy(..., start_position=1)``): the first day then pays a cost only
+    if the agent changes that position. Plain ``reset()`` starts flat.
 
     Records: ``history`` holds one dict per day traded in the current episode and
     is replaced by ``reset()``. Stable-Baselines3 resets automatically when an
@@ -99,6 +102,10 @@ class TradingEnv(gym.Env):
             raise ValueError("k must be a whole number of days, at least 1")
         if not (math.isfinite(cost_bps) and cost_bps >= 0):
             raise ValueError("cost_bps must be a finite number, zero or more")
+        if 0 < cost_bps < 0.01:  # 0.0002 typed where 2 was meant would charge almost nothing
+            raise ValueError(
+                f"cost_bps is in basis points: pass 2 for 2 bps (0.02%). {float(cost_bps)!r} looks like a fraction of the price"
+            )
         if not (math.isfinite(obs_scale) and obs_scale != 0):
             raise ValueError("obs_scale must be a finite number other than zero")
         n, k = len(returns), int(k)

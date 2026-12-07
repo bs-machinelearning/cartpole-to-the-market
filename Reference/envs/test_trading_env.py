@@ -530,6 +530,16 @@ def test_cost_and_window_must_be_stated_explicitly():
         TradingEnv(RETURNS, k=1, cost_bps=0.0)  # no window given: refuse, do not assume "everything"
 
 
+def test_a_cost_typed_as_a_decimal_is_refused():
+    # 2 bps is cost_bps=2. Typed as 0.0002 it would charge 0.00000002 per trade and pass for the zero-cost shortcut.
+    for decimal in (0.0001, 0.0002, 0.002, 0.0099):  # 1, 2 and 20 bps written as fractions, and just under the limit
+        with pytest.raises(ValueError, match="basis points"):
+            make(decimal)
+    assert make(0.0).cost == 0.0  # zero is a real level: the zero-cost shortcut, asked for on purpose
+    assert make(0.01).cost == pytest.approx(1e-6)  # the limit itself is accepted
+    assert make(0.5).cost == pytest.approx(0.00005)  # half a basis point is small but plausible
+
+
 def test_gymnasium_check_env_passes_without_warnings():
     for peek in (False, True):
         with warnings.catch_warnings():

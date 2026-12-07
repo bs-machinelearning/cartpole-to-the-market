@@ -148,6 +148,13 @@ def test_gymnasium_check_env_passes_with_half_on():
             check_env(env, skip_render_check=True)
 
 
+def test_stable_baselines3_check_env_passes_with_half_on():
+    sb3_checker = pytest.importorskip("stable_baselines3.common.env_checker")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        sb3_checker.check_env(make(COST_BPS, np.random.default_rng(7).normal(0, 0.01, 50), k=5, half=True), warn=True)
+
+
 def test_half_can_be_switched_on_by_name():
     env = gym.make(ENV_ID, log_returns=RETURNS, k=1, cost_bps=0.0, days="all", half=True)
     assert env.action_space.n == 3
