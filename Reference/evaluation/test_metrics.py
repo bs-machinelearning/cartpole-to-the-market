@@ -47,9 +47,22 @@ def test_sleeve_adds_interest_only_on_flat_days():
     assert out == pytest.approx([0.10, 0.001, -0.05])
 
 
+def test_sleeve_with_half_positions_by_hand():
+    # r is the environment's net log return, already scaled by the position.
+    # day 1: half long, market move +4%      -> 0.04 + 0.5 * 0.001 = 0.0405
+    # day 2: half long, move -2%             -> -0.02 + 0.5 * 0.001 = -0.0195
+    # day 3: flat                            -> 0 + 1.0 * 0.001 = 0.001
+    # day 4: fully long, move +2%            -> 0.02 + 0 * 0.001 = 0.02
+    rf = 0.001
+    r = [math.log(1.04), math.log(0.98), 0.0, math.log(1.02)]
+    out = m.sleeve_simple_returns(r, [0.5, 0.5, 0, 1], rf)
+    assert out == pytest.approx([0.0405, -0.0195, 0.001, 0.02])
+
+
 def test_sleeve_rejects_bad_positions_and_lengths():
-    with pytest.raises(ValueError):
-        m.sleeve_simple_returns([0.0, 0.0], [1, 0.5])
+    for bad in ([1, 0.3], [1, -1], [1, 2], [0.25, 0]):
+        with pytest.raises(ValueError):
+            m.sleeve_simple_returns([0.0, 0.0], bad)
     with pytest.raises(ValueError):
         m.sleeve_simple_returns([0.0, 0.0], [1])
 
@@ -145,6 +158,24 @@ def test_turnover_counts_the_first_entry():
     assert m.turnover(pos) == pytest.approx(3 * 252 / 5)
     assert m.turnover([0, 0, 0]) == 0.0
     assert m.position_changes([1] * 10) == 1  # buy and hold pays one entry
+
+
+def test_turnover_and_exposure_with_half_positions_by_hand():
+    # 0 -> 0.5 (half a trade), hold, 0.5 -> 0 (half), 0 -> 1 (one): 2 trades
+    pos = [0.5, 0.5, 0, 1]
+    assert m.position_changes(pos) == pytest.approx(2.0)
+    assert m.turnover(pos) == pytest.approx(2.0 * 252 / 4)
+    # (0.5 + 0.5 + 0 + 1) / 4
+    assert m.exposure(pos) == pytest.approx(0.5)
+    # scaling in and out by halves: 0 -> .5 -> 1 -> .5 -> 0 is four half trades,
+    # the same as one full round trip
+    assert m.position_changes([0.5, 1, 0.5, 0]) == pytest.approx(2.0)
+    assert m.position_changes([1, 0]) == pytest.approx(2.0)
+    # a single half entry is half a trade, not truncated to zero
+    assert m.position_changes([0.5, 0.5, 0.5]) == pytest.approx(0.5)
+    assert m.turnover([0.5, 0.5, 0.5]) == pytest.approx(0.5 * 252 / 3)
+    # starting from a half position, moving to 1 is half a trade
+    assert m.position_changes([1, 1], start_position=0.5) == pytest.approx(0.5)
 
 
 def test_mean_turnover_averages_sleeves():

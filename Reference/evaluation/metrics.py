@@ -76,14 +76,16 @@ def sleeve_simple_returns(net_log_returns, positions, rf=0.0):
     """One ETF's daily simple return, with interest on flat days.
 
     R = exp(r) - 1 + (1 - pos) * rf, where r is the environment's net log
-    return and pos the position (0 or 1) held over that day.
+    return and pos the position (0, 0.5 or 1) held over that day. With a half
+    position, half the sleeve is in cash and earns half the risk-free rate;
+    the environment's r already scales the market move by the position.
     """
     r = _arr(net_log_returns, "net_log_returns")
     pos = _arr(positions, "positions")
     if pos.size != r.size:
         raise ValueError(f"{pos.size} positions for {r.size} returns")
-    if not np.all((pos == 0) | (pos == 1)):
-        raise ValueError("positions must be 0 (flat) or 1 (long)")
+    if not np.all((pos == 0) | (pos == 0.5) | (pos == 1)):
+        raise ValueError("positions must be 0 (flat), 0.5 (half) or 1 (long)")
     return np.expm1(r) + (1.0 - pos) * _rf_like(rf, r.size)
 
 
@@ -203,13 +205,21 @@ def max_drawdown(returns):
 
 
 def position_changes(positions, start_position=0):
-    """Number of position changes; entering from the start position counts."""
+    """Total size of position changes; entering from the start position counts.
+
+    Each change counts by its size, so 0 -> 1 is one trade, 0 -> 0.5 or
+    0.5 -> 1 half a trade, and 1 -> 0 one trade. Returned as a float, since
+    with half positions the total can be a half-integer.
+    """
     pos = _arr(positions, "positions")
-    return int(np.abs(np.diff(np.concatenate([[start_position], pos]))).sum())
+    return float(np.abs(np.diff(np.concatenate([[start_position], pos]))).sum())
 
 
 def turnover(positions, start_position=0):
-    """Position changes per year for one sleeve (the first entry counts as one)."""
+    """Position changes per year for one sleeve, each weighted by its size.
+
+    The first entry counts (one for 0 -> 1, a half for 0 -> 0.5).
+    """
     pos = _arr(positions, "positions")
     return position_changes(pos, start_position) * TRADING_DAYS / pos.size
 
@@ -220,7 +230,11 @@ def mean_turnover(position_sets, start_position=0):
 
 
 def exposure(positions):
-    """Average position: the share of days invested."""
+    """Average position: the share of capital invested, averaged over days.
+
+    With positions in {0, 1} this is the share of days invested; a half
+    position counts as half a day invested.
+    """
     return float(_arr(positions, "positions").mean())
 
 
