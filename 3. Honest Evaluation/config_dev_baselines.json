@@ -1,0 +1,15 @@
+{
+  "description": "Buy and hold and always flat on the development slice (data before 1 Jul 2009). Not protocol scores.",
+  "owner": "Christina",
+  "prices": "results/data_revision/20261119T203414986964Z/proposed_primary_adjusted_closes.csv",
+  "risk_free_quotes": "results/data_revision/20261119T203414986964Z/risk_free_quotes.csv",
+  "etfs": ["SPY", "TLT", "GLD", "DBC"],
+  "development_end_exclusive": "2009-07-01",
+  "first_test_start": "2007-07-01",
+  "train_sessions": 252,
+  "train_sessions_note": "The protocol's 756 training sessions leave no test window before 1 Jul 2009 (data start Feb 2006), so the dev slice uses 252. Baselines do not train; this only sets which test windows exist.",
+  "gap_sessions": 20,
+  "k": 20,
+  "cost_bps": 2,
+  "environment": "TradingEnv-v0-dev"
+}
