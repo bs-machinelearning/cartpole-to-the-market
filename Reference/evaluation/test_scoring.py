@@ -88,10 +88,67 @@ def test_score_run_matches_metrics_by_hand():
     assert result["annual_costs"] == pytest.approx((0.0004 * 252 / 4 + 0) / 2)
 
 
-def test_score_run_adds_alpha_against_a_benchmark():
+def buy_hold_two_etfs():
+    """Buy and hold on the same days: long every day, one entry cost each."""
+    return {
+        "SPY": history([1, 1, 1, 1], [0.01, -0.02, 0.003, 0.015], [0.0002, 0, 0, 0]),
+        "TLT": history([1, 1, 1, 1], [0.004, 0.006, -0.008, 0.001], [0.0002, 0, 0, 0]),
+    }
+
+
+def sleeve(h, rf=RF):
+    return m.sleeve_simple_returns(h["return"], h["position"], rf.to_numpy())
+
+
+def test_score_run_measures_alpha_sleeve_by_sleeve():
+    runs, bh = two_etfs(), buy_hold_two_etfs()
+    result, _ = s.score_run(runs, RF, buy_hold=bh)
+    alpha, beta, series = m.portfolio_alpha(
+        [sleeve(runs["SPY"]), sleeve(runs["TLT"])], [sleeve(bh["SPY"]), sleeve(bh["TLT"])], RF.to_numpy())
+    assert result["alpha_method"] == "per_sleeve"
+    assert (result["alpha_daily"], result["beta"]) == pytest.approx((alpha, beta))
+    assert result["alpha_sharpe_daily"] == pytest.approx(m.sharpe_ratio(series))
+
+
+def test_score_config_compares_every_seed_with_its_own_etf():
+    runs = {0: two_etfs(), 1: {"SPY": history([0, 1, 1, 0], [0.0, -0.02, 0.003, 0.0]),
+                               "TLT": history([1, 1, 0, 1], [0.004, 0.006, 0.0, 0.001])}}
+    bh = buy_hold_two_etfs()
+    pooled = s.score_config(runs, RF, buy_hold=bh)
+    sleeves = [sleeve(runs[seed][etf]) for seed in (0, 1) for etf in ("SPY", "TLT")]
+    benches = [sleeve(bh[etf]) for _ in (0, 1) for etf in ("SPY", "TLT")]
+    alpha, beta, series = m.portfolio_alpha(sleeves, benches, RF.to_numpy())
+    assert (pooled["alpha_daily"], pooled["beta"]) == pytest.approx((alpha, beta))
+    assert pooled["alpha_sharpe_daily"] == pytest.approx(m.sharpe_ratio(series))
+
+
+def test_buy_and_hold_scored_against_itself_has_no_alpha():
+    bh = buy_hold_two_etfs()
+    result, _ = s.score_run(bh, RF, buy_hold=bh)
+    assert (result["alpha_daily"], result["beta"]) == pytest.approx((0.0, 1.0), abs=1e-12)
+    assert math.isnan(result["alpha_sharpe_daily"])
+
+
+def test_a_portfolio_benchmark_is_refused():
     bench = pd.Series([0.01, -0.01, 0.005, 0.002], index=DAYS)
-    result, _ = s.score_run(two_etfs(), RF, benchmark=bench)
-    assert {"alpha_daily", "beta", "alpha_sharpe_daily"} <= set(result)
+    with pytest.raises(ValueError, match="sleeve by sleeve"):
+        s.score_run(two_etfs(), RF, benchmark=bench)
+    with pytest.raises(ValueError, match="sleeve by sleeve"):
+        s.score_config({0: two_etfs()}, RF, benchmark=bench)
+    with pytest.raises(ValueError, match="sleeve by sleeve"):
+        s.log_runs({0: two_etfs()}, RF, algorithm="PPO", owner="Test", config="cfg.json",
+                   environment="TradingEnv-v0-dev", run_name="unit", benchmark=bench)
+
+
+def test_buy_hold_must_cover_every_etf_and_the_same_days():
+    bh = buy_hold_two_etfs()
+    del bh["TLT"]
+    with pytest.raises(ValueError, match="no table for"):
+        s.score_run(two_etfs(), RF, buy_hold=bh)
+    bh = buy_hold_two_etfs()
+    bh["TLT"] = history([1, 1, 1], [0.004, 0.006, -0.008], days=DAYS[:3])
+    with pytest.raises(ValueError, match="test days differ"):
+        s.score_run(two_etfs(), RF, buy_hold=bh)
 
 
 def test_score_run_refuses_misaligned_histories():
@@ -158,6 +215,21 @@ def test_log_runs_writes_one_valid_row_per_seed(empty_log, tmp_path):
     expected, _ = s.score_run(two_etfs(), RF)
     assert len(saved) == 4
     assert m.sharpe_ratio(saved["portfolio_return"], saved["risk_free"]) == pytest.approx(expected["sharpe_daily"])
+    assert "config_alpha_sharpe_daily" not in other  # no buy_hold given
+
+
+def test_log_runs_records_the_pooled_main_claim_measure(empty_log, tmp_path):
+    runs = {0: two_etfs(), 1: two_etfs()}
+    _, pooled = s.log_runs(
+        runs, RF, algorithm="PPO", owner="Test", config="cfg.json",
+        environment="TradingEnv-v0-dev", run_name="unit", buy_hold=buy_hold_two_etfs(),
+        log_path=empty_log, returns_dir=tmp_path / "returns", today="2026-12-07",
+    )
+    assert check_log(empty_log)[0] == []
+    with open(empty_log, newline="", encoding="utf-8") as f:
+        other = json.loads(next(csv.DictReader(f))["other_metrics"])
+    assert other["alpha_method"] == "per_sleeve"
+    assert other["config_alpha_sharpe_daily"] == pytest.approx(pooled["alpha_sharpe_daily"], abs=1e-6)
 
 
 def test_log_runs_writes_nothing_when_a_row_is_invalid(empty_log, tmp_path):
@@ -245,3 +317,17 @@ def test_baseline_tables_score_like_agent_tables(empty_log, tmp_path):
                environment="TradingEnv-v0-dev", run_name="unit",
                log_path=empty_log, returns_dir=tmp_path / "returns")
     assert check_log(empty_log)[0] == []
+
+
+def test_agent_tables_get_alpha_from_buy_and_hold_tables_on_walk_forward_windows():
+    returns = dev_market()
+    windows = dev_windows(returns)
+    bh = s.baseline_histories("buy_hold", returns, windows, k=20, cost_bps=2)
+    days = bh["SPY"]["date"]
+    rf = pd.Series(0.0001, index=days)
+    # a lasting tilt with no timing: always long SPY, always flat TLT
+    flat = s.baseline_histories("flat", returns, windows, k=20, cost_bps=2)
+    tilt = {"SPY": bh["SPY"], "TLT": flat["TLT"]}
+    result, _ = s.score_run(tilt, rf, buy_hold=bh)
+    assert result["alpha_daily"] == pytest.approx(0.0, abs=1e-12)
+    assert result["beta"] == pytest.approx(0.5)

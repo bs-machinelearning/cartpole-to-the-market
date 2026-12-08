@@ -221,17 +221,107 @@ def test_alpha_series_mean_is_alpha_and_buy_and_hold_has_none():
     assert math.isnan(m.alpha_sharpe(bench, bench))
 
 
+# ---------------------------------------------------------------- alpha sleeve by sleeve (main claim)
+
+def test_portfolio_alpha_gives_each_sleeve_its_own_beta():
+    rng = np.random.default_rng(7)
+    a, b2 = 0.01 * rng.standard_normal(50), 0.01 * rng.standard_normal(50)  # two ETFs' buy and hold
+    rf = 0.0001
+    noise = 0.001 * rng.standard_normal((2, 50))
+    s1 = rf + 0.0003 + 0.8 * (a - rf) + noise[0]   # sleeve on ETF 1
+    s2 = rf + 0.0001 + 0.3 * (b2 - rf) + noise[1]  # sleeve on ETF 2
+    alpha, beta, series = m.portfolio_alpha([s1, s2], [a, b2], rf)
+    (a1, be1), (a2, be2) = m.alpha_beta(s1, a, rf), m.alpha_beta(s2, b2, rf)
+    assert beta == pytest.approx((be1 + be2) / 2)
+    assert alpha == pytest.approx((a1 + a2) / 2)
+    assert series == pytest.approx((m.alpha_series(s1, a, rf) + m.alpha_series(s2, b2, rf)) / 2)
+    assert series.mean() == pytest.approx(alpha)
+    assert m.portfolio_alpha_sharpe([s1, s2], [a, b2], rf) == pytest.approx(m.sharpe_ratio(series))
+    # a 2-D array with one column per sleeve gives the same answer
+    assert m.portfolio_alpha_series(np.column_stack([s1, s2]), np.column_stack([a, b2]), rf) == pytest.approx(series)
+
+
+def test_a_lasting_tilt_between_etfs_is_not_alpha():
+    # always long ETF 1 (which did well) and always flat on ETF 2: no timing at all
+    rng = np.random.default_rng(8)
+    good = 0.002 + 0.01 * rng.standard_normal(250)
+    poor = -0.002 + 0.01 * rng.standard_normal(250)
+    rf = 0.0
+    long_good, flat_poor = good, np.zeros(250)
+    alpha, beta, series = m.portfolio_alpha([long_good, flat_poor], [good, poor], rf)
+    assert alpha == pytest.approx(0.0, abs=1e-15)
+    assert beta == pytest.approx(0.5)
+    assert np.allclose(series, 0.0)
+    # the old single beta against the equal-weight portfolio calls the tilt alpha
+    port = m.portfolio_returns([long_good, flat_poor])
+    bh = m.portfolio_returns([good, poor])
+    old_alpha, _ = m.alpha_beta(port, bh, rf)
+    assert old_alpha > 0.0005
+
+
+def test_buy_and_hold_has_no_alpha_sleeve_by_sleeve():
+    rng = np.random.default_rng(9)
+    etfs = [0.01 * rng.standard_normal(30) for _ in range(4)]
+    alpha, beta, series = m.portfolio_alpha(etfs, etfs, 0.0001)
+    assert (alpha, beta) == pytest.approx((0.0, 1.0), abs=1e-12)
+    assert math.isnan(m.sharpe_ratio(series))
+
+
+def test_portfolio_alpha_checks_its_inputs():
+    a = np.array(R)
+    with pytest.raises(ValueError):
+        m.portfolio_alpha([a, a], [a])            # one benchmark per sleeve
+    with pytest.raises(ValueError):
+        m.portfolio_alpha([a, a[:4]], [a, a[:4]])  # same length everywhere
+    with pytest.raises(ValueError):
+        m.portfolio_alpha([], [])
+
+
 # ---------------------------------------------------------------- summary
 
+S1 = [0.02, -0.01, 0.03, 0.00, 0.01]
+S2 = [0.00, -0.03, 0.01, 0.02, 0.03]
+B1 = [0.03, -0.02, 0.02, 0.01, 0.00]
+B2 = [-0.01, -0.03, 0.02, 0.02, 0.04]
+
+
 def test_summary_collects_everything():
-    s = m.summary(R, 0.0, positions=[1, 1, 0, 0, 1], costs=[0.0002, 0, 0.0002, 0, 0.0002],
-                  benchmark=[0.09, -0.04, 0.03, 0.01, 0.02])
+    port = m.portfolio_returns([S1, S2])
+    s = m.summary(port, 0.0, positions=[[1, 1, 0, 0, 1], [0, 1, 1, 1, 1]],
+                  costs=[[0.0002, 0, 0.0002, 0, 0.0002], [0, 0.0002, 0, 0, 0]],
+                  sleeves=[S1, S2], sleeve_benchmarks=[B1, B2])
+    assert s["sharpe_daily"] == pytest.approx(m.sharpe_ratio(port))
+    for key in ("sharpe_ci95_low", "alpha_daily", "beta", "alpha_sharpe_daily", "annual_costs", "kurtosis",
+                "max_drawdown", "turnover", "exposure"):
+        assert key in s
+    alpha, beta, series = m.portfolio_alpha([S1, S2], [B1, B2])
+    assert (s["alpha_daily"], s["beta"]) == pytest.approx((alpha, beta))
+    assert s["alpha_sharpe_daily"] == pytest.approx(m.sharpe_ratio(series))
+    assert s["alpha_method"] == "per_sleeve"
+
+
+def test_summary_by_hand_on_one_series():
+    s = m.summary(R, 0.0, positions=[1, 1, 0, 0, 1], costs=[0.0002, 0, 0.0002, 0, 0.0002])
     assert s["sharpe_daily"] == pytest.approx(0.02 / SD)
     assert s["max_drawdown"] == pytest.approx(0.05)
     assert s["turnover"] == pytest.approx(151.2)
     assert s["exposure"] == pytest.approx(0.6)
-    for key in ("sharpe_ci95_low", "alpha_daily", "beta", "alpha_sharpe_daily", "annual_costs", "kurtosis"):
-        assert key in s
+    assert "alpha_daily" not in s
+
+
+def test_summary_portfolio_benchmark_still_works_but_warns():
+    with pytest.warns(UserWarning, match="not the protocol's main-claim measure"):
+        s = m.summary(R, 0.0, benchmark=[0.09, -0.04, 0.03, 0.01, 0.02])
+    assert s["alpha_method"] == "portfolio_beta"
+    assert (s["alpha_daily"], s["beta"]) == pytest.approx(m.alpha_beta(R, [0.09, -0.04, 0.03, 0.01, 0.02]))
+
+
+def test_summary_refuses_half_the_sleeve_inputs_or_sleeves_that_do_not_add_up():
+    port = m.portfolio_returns([S1, S2])
+    with pytest.raises(ValueError):
+        m.summary(port, 0.0, sleeves=[S1, S2])
+    with pytest.raises(ValueError):
+        m.summary(R, 0.0, sleeves=[S1, S2], sleeve_benchmarks=[B1, B2])
 
 
 def test_inputs_with_nan_are_refused():

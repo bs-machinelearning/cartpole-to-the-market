@@ -20,12 +20,19 @@ Typical use
 -----------
     sleeves = [sleeve_simple_returns(h["net_return"], h["position"], rf) for h in histories]
     port = portfolio_returns(sleeves)            # equal weight, rebalanced daily
-    report = summary(port, rf, positions=..., costs=..., benchmark=bh_port)
+    report = summary(port, rf, positions=..., costs=...,
+                     sleeves=sleeves, sleeve_benchmarks=bh_sleeves)
+
+``bh_sleeves`` lists, for each sleeve, buy and hold's simple returns on that
+sleeve's own ETF (so with ETF x seed sleeves, each ETF's buy and hold appears
+once per seed). Alpha is measured sleeve by sleeve and then averaged, as the
+protocol's main claim requires (see ``portfolio_alpha``).
 """
 
 from __future__ import annotations
 
 import math
+import warnings
 
 import numpy as np
 from scipy import stats
@@ -251,10 +258,11 @@ def annual_costs(costs):
 # ---------------------------------------------------------------- versus buy and hold
 
 def alpha_beta(returns, benchmark, rf=0.0):
-    """OLS of the strategy's excess returns on the benchmark's excess returns.
+    """OLS of one series' excess returns on the benchmark's excess returns.
 
-    Returns (alpha, beta), alpha daily. Used against buy-and-hold over the whole
-    out-of-sample record.
+    Returns (alpha, beta), alpha daily. For the protocol this is applied to one
+    sleeve against buy and hold on its own ETF, over the whole out-of-sample
+    record; ``portfolio_alpha`` then averages the sleeves.
     """
     y = excess_returns(returns, rf)
     x = excess_returns(benchmark, rf)
@@ -270,28 +278,90 @@ def alpha_beta(returns, benchmark, rf=0.0):
 
 
 def alpha_series(returns, benchmark, rf=0.0):
-    """Daily alpha series: strategy excess return - beta x benchmark excess return.
+    """Daily alpha series of one sleeve: excess return - beta x benchmark excess return.
 
-    Its mean is the regression alpha. The main claim tests this series.
+    Its mean is the regression alpha.
     """
     _, beta = alpha_beta(returns, benchmark, rf)
     return excess_returns(returns, rf) - beta * excess_returns(benchmark, rf)
 
 
 def alpha_sharpe(returns, benchmark, rf=0.0):
-    """Daily Sharpe ratio of the alpha series (the main-claim measure)."""
+    """Daily Sharpe ratio of one sleeve's alpha series."""
     return sharpe_ratio(alpha_series(returns, benchmark, rf))
+
+
+def _series_list(sleeves, name):
+    """A list of sleeves, or a 2-D array with one column per sleeve, as a list of 1-D arrays."""
+    if isinstance(sleeves, (list, tuple)):
+        out = [_arr(s, name) for s in sleeves]
+    else:
+        m = np.asarray(sleeves, dtype=float)
+        if m.ndim != 2:
+            raise ValueError(f"{name} must be a list of series or a 2-D array with one column per sleeve")
+        out = [_arr(m[:, j], name) for j in range(m.shape[1])]
+    if not out:
+        raise ValueError(f"{name} is empty")
+    return out
+
+
+def portfolio_alpha(sleeves, sleeve_benchmarks, rf=0.0):
+    """Alpha over buy and hold, measured sleeve by sleeve (the protocol's main claim).
+
+    ``sleeves`` are the strategy's per-sleeve simple returns (one per ETF, or per
+    ETF and seed) and ``sleeve_benchmarks`` buy and hold's simple returns on each
+    sleeve's own ETF, in the same order. Each sleeve gets its own beta; the
+    configuration's alpha series is the equal-weight average of the sleeves'
+    alpha series. A single beta against the equal-weight buy-and-hold portfolio
+    is not used: it would count a lasting tilt between ETFs (say, always long
+    one and flat another) as alpha.
+
+    Returns (alpha, beta, series): alpha is the daily mean of the averaged
+    series, beta the average of the sleeve betas, series the averaged series.
+    """
+    ys = _series_list(sleeves, "sleeves")
+    xs = _series_list(sleeve_benchmarks, "sleeve_benchmarks")
+    if len(ys) != len(xs):
+        raise ValueError(f"{len(ys)} sleeves but {len(xs)} sleeve benchmarks")
+    n = ys[0].size
+    if any(y.size != n for y in ys) or any(x.size != n for x in xs):
+        raise ValueError("every sleeve and sleeve benchmark must have the same length")
+    betas, series = [], []
+    for y, x in zip(ys, xs):
+        _, beta = alpha_beta(y, x, rf)
+        betas.append(beta)
+        series.append(excess_returns(y, rf) - beta * excess_returns(x, rf))
+    averaged = np.mean(series, axis=0)
+    return float(averaged.mean()), float(np.mean(betas)), averaged
+
+
+def portfolio_alpha_series(sleeves, sleeve_benchmarks, rf=0.0):
+    """The averaged per-sleeve alpha series (see ``portfolio_alpha``). The main claim tests it."""
+    return portfolio_alpha(sleeves, sleeve_benchmarks, rf)[2]
+
+
+def portfolio_alpha_sharpe(sleeves, sleeve_benchmarks, rf=0.0):
+    """Daily Sharpe ratio of the averaged per-sleeve alpha series (the main-claim measure)."""
+    return sharpe_ratio(portfolio_alpha_series(sleeves, sleeve_benchmarks, rf))
 
 
 # ---------------------------------------------------------------- one-stop summary
 
-def summary(returns, rf=0.0, *, positions=None, costs=None, benchmark=None):
+def summary(returns, rf=0.0, *, positions=None, costs=None, benchmark=None,
+            sleeves=None, sleeve_benchmarks=None):
     """All protocol measures for one daily simple-return series, as a dict.
 
     ``positions`` is one position series or a list of them (one per sleeve);
     ``costs`` the per-day costs, summed over sleeves and divided by their
-    number if given as a list; ``benchmark`` buy-and-hold's portfolio returns.
-    Sharpe ratios are daily. Fields that need missing inputs are left out.
+    number if given as a list. Sharpe ratios are daily. Fields that need
+    missing inputs are left out.
+
+    Alpha and beta: pass ``sleeves`` (the per-sleeve simple returns behind
+    ``returns``) and ``sleeve_benchmarks`` (buy and hold on each sleeve's own
+    ETF) to measure them sleeve by sleeve, as the protocol requires
+    (``alpha_method`` = "per_sleeve"). ``benchmark`` alone, buy and hold's
+    portfolio returns, still gives the old single-beta alpha, with a warning
+    and ``alpha_method`` = "portfolio_beta": it is not the main-claim measure.
     """
     r = _arr(returns)
     ex = excess_returns(r, rf)
@@ -316,7 +386,22 @@ def summary(returns, rf=0.0, *, positions=None, costs=None, benchmark=None):
     if costs is not None:
         sets = costs if np.ndim(costs) == 2 or isinstance(costs[0], (list, tuple, np.ndarray)) else [costs]
         out["annual_costs"] = float(np.mean([annual_costs(c) for c in sets]))
-    if benchmark is not None:
+    if (sleeves is None) != (sleeve_benchmarks is None):
+        raise ValueError("pass sleeves and sleeve_benchmarks together")
+    if sleeves is not None:
+        if not np.allclose(portfolio_returns(_series_list(sleeves, "sleeves")), r, rtol=0, atol=1e-12):
+            raise ValueError("returns must be the equal-weight average of sleeves")
+        alpha, beta, series = portfolio_alpha(sleeves, sleeve_benchmarks, rf)
+        out["alpha_daily"], out["beta"] = alpha, beta
+        out["alpha_sharpe_daily"] = sharpe_ratio(series)
+        out["alpha_method"] = "per_sleeve"
+    elif benchmark is not None:
+        warnings.warn(
+            "alpha against the buy-and-hold portfolio uses one beta and is not the protocol's "
+            "main-claim measure; pass sleeves and sleeve_benchmarks",
+            stacklevel=2,
+        )
         out["alpha_daily"], out["beta"] = alpha_beta(r, benchmark, rf)
         out["alpha_sharpe_daily"] = alpha_sharpe(r, benchmark, rf)
+        out["alpha_method"] = "portfolio_beta"
     return out

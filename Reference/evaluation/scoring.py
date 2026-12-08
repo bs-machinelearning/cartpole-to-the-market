@@ -18,6 +18,14 @@ Steps, in order:
    an equal-weight portfolio of the sleeves, and ``metrics.summary``.
 3. ``score_config``: the same, pooling every ETF and every seed into one
    portfolio (the protocol's headline number for a configuration).
+
+Alpha and beta (the main claim) are measured sleeve by sleeve, as the
+protocol's Metrics section requires: pass ``buy_hold``, buy and hold's tables
+from ``baseline_histories("buy_hold", ...)``, and every sleeve is compared
+with buy and hold on its own ETF, over the same test days and with the same
+risk-free rate. The sleeves' alpha series are then averaged with equal
+weights. A single buy-and-hold portfolio as benchmark is refused: one beta
+against it would count a lasting tilt between ETFs as alpha.
 4. ``log_runs``: saves each run's daily returns and appends one row per run
    to the run log, checked with ``check_run_log.check_row`` before writing.
 
@@ -106,7 +114,10 @@ def _clean_history(history, label):
 
 
 def _sleeves(histories, risk_free, *, protocol_frozen):
-    """Shared steps: check the tables line up, align rf, build one sleeve per table."""
+    """Shared steps: check the tables line up, align rf, build one sleeve per table.
+
+    ``histories`` is {label: table}. Returns (tables, dates, rf, sleeves).
+    """
     if not histories:
         raise ValueError("No histories were supplied")
     tables = {label: _clean_history(h, label) for label, h in histories.items()}
@@ -130,39 +141,69 @@ def _sleeves(histories, risk_free, *, protocol_frozen):
     return tables, dates, rf, sleeves
 
 
-def _summary(tables, dates, rf, sleeves, benchmark):
-    port = metrics.portfolio_returns(list(sleeves.values()))
-    bench = None
+def _refuse_portfolio_benchmark(benchmark):
     if benchmark is not None:
-        b = pd.Series(benchmark, dtype=float)
-        b.index = pd.DatetimeIndex(b.index).normalize()
-        b = b.reindex(dates)
-        if b.isna().any():
-            raise ValueError("The benchmark does not cover every test day")
-        bench = b.to_numpy()
+        raise ValueError(
+            "A buy-and-hold portfolio as benchmark is no longer accepted: alpha is measured "
+            "sleeve by sleeve (protocol, Metrics). Pass buy_hold={etf: table}, the tables from "
+            "baseline_histories('buy_hold', ...)."
+        )
+
+
+def _buy_hold_sleeves(buy_hold, etfs, dates, rf):
+    """Buy and hold's simple-return sleeve for each ETF in ``etfs``, on ``dates``.
+
+    Built from buy and hold's own tables with the same rule as every other
+    sleeve, so its entry cost and the risk-free rate are treated alike.
+    """
+    missing = sorted(set(etfs) - set(buy_hold))
+    if missing:
+        raise ValueError(f"buy_hold has no table for {missing}")
+    out = {}
+    for etf in sorted(set(etfs)):
+        h = _clean_history(buy_hold[etf], f"buy_hold {etf}")
+        if not dates.equals(pd.DatetimeIndex(h["date"])):
+            raise ValueError(f"buy_hold {etf}: test days differ from the histories being scored")
+        out[etf] = metrics.sleeve_simple_returns(h["return"], h["position"], rf)
+    return out
+
+
+def _summary(tables, dates, rf, sleeves, etf_of, buy_hold):
+    """Portfolio and summary. ``etf_of`` maps each sleeve label to its ETF."""
+    port = metrics.portfolio_returns(list(sleeves.values()))
+    alpha_inputs = {}
+    if buy_hold is not None:
+        bh = _buy_hold_sleeves(buy_hold, [etf_of[label] for label in sleeves], dates, rf)
+        alpha_inputs = {
+            "sleeves": list(sleeves.values()),
+            "sleeve_benchmarks": [bh[etf_of[label]] for label in sleeves],
+        }
     result = metrics.summary(
         port,
         rf,
         positions=[h["position"].to_numpy(dtype=float) for h in tables.values()],
         costs=[h["cost"].to_numpy(dtype=float) for h in tables.values()],
-        benchmark=bench,
+        **alpha_inputs,
     )
     return port, result
 
 
-def score_run(histories, risk_free, *, benchmark=None, protocol_frozen=False):
+def score_run(histories, risk_free, *, buy_hold=None, benchmark=None, protocol_frozen=False):
     """Score one run: ``histories`` is {etf: table}, all with the same test days.
 
     ``risk_free`` is a Series of daily rates indexed by date (see
-    ``risk_free_for_days``); ``benchmark`` optionally buy and hold's portfolio
-    returns, as a Series indexed by date, for alpha and beta.
+    ``risk_free_for_days``); ``buy_hold`` optionally buy and hold's tables,
+    {etf: table} from ``baseline_histories("buy_hold", ...)`` on the same test
+    days, for alpha and beta measured sleeve by sleeve. ``benchmark`` (a
+    buy-and-hold portfolio) is refused; see the module notes.
 
     Returns (summary dict, daily table). The daily table has the portfolio's
     simple return, the risk-free rate and, per ETF, the position, the sleeve's
     simple return and the cost: everything needed to rescore the run later.
     """
+    _refuse_portfolio_benchmark(benchmark)
     tables, dates, rf, sleeves = _sleeves(histories, risk_free, protocol_frozen=protocol_frozen)
-    port, result = _summary(tables, dates, rf, sleeves, benchmark)
+    port, result = _summary(tables, dates, rf, sleeves, {etf: etf for etf in tables}, buy_hold)
 
     daily = pd.DataFrame({"date": dates.strftime("%Y-%m-%d"), "portfolio_return": port, "risk_free": rf})
     for label, h in tables.items():
@@ -172,15 +213,21 @@ def score_run(histories, risk_free, *, benchmark=None, protocol_frozen=False):
     return result, daily
 
 
-def score_config(runs, risk_free, *, benchmark=None, protocol_frozen=False):
+def score_config(runs, risk_free, *, buy_hold=None, benchmark=None, protocol_frozen=False):
     """Score a configuration across seeds: ``runs`` is {seed: {etf: table}}.
 
     Every ETF x seed table is one sleeve of a single equal-weight portfolio,
-    as the protocol asks. Returns the summary dict.
+    as the protocol asks. With ``buy_hold`` ({etf: table}), each ETF x seed
+    sleeve is compared with buy and hold on its own ETF. Returns the summary dict.
     """
-    flat = {f"{etf}_s{seed}": h for seed, histories in runs.items() for etf, h in histories.items()}
+    _refuse_portfolio_benchmark(benchmark)
+    flat, etf_of = {}, {}
+    for seed, histories in runs.items():
+        for etf, h in histories.items():
+            label = f"{etf}_s{seed}"
+            flat[label], etf_of[label] = h, etf
     tables, dates, rf, sleeves = _sleeves(flat, risk_free, protocol_frozen=protocol_frozen)
-    _, result = _summary(tables, dates, rf, sleeves, benchmark)
+    _, result = _summary(tables, dates, rf, sleeves, etf_of, buy_hold)
     return result
 
 
@@ -250,6 +297,7 @@ def log_runs(
     config,
     environment,
     run_name,
+    buy_hold=None,
     benchmark=None,
     notes=None,
     log_path=DEFAULT_LOG,
@@ -263,13 +311,17 @@ def log_runs(
     daily table to ``returns_dir/<run_id>.csv``, build the row. All rows are
     checked first and written together. ``notes`` (a dict) is added to every
     row's other_metrics, e.g. the window settings. The pooled score across
-    seeds goes into every row's other_metrics under ``config_sharpe_daily``.
+    seeds goes into every row's other_metrics under ``config_sharpe_daily``,
+    and, when ``buy_hold`` is given, the pooled main-claim measure under
+    ``config_alpha_sharpe_daily``. ``buy_hold`` is buy and hold's tables,
+    {etf: table}, as in ``score_run``.
 
     Returns (rows, pooled summary).
     """
     if not runs:
         raise ValueError("No runs were supplied")
-    pooled = score_config(runs, risk_free, benchmark=benchmark, protocol_frozen=protocol_frozen)
+    _refuse_portfolio_benchmark(benchmark)
+    pooled = score_config(runs, risk_free, buy_hold=buy_hold, protocol_frozen=protocol_frozen)
     commit, dirty = _git_state()
     stamp = pd.Timestamp.now(tz="UTC").strftime("%Y%m%dT%H%M%S%fZ")
     today = today or _date.today().isoformat()
@@ -278,7 +330,7 @@ def log_runs(
 
     rows, files = [], []
     for seed, histories in runs.items():
-        result, daily = score_run(histories, risk_free, benchmark=benchmark, protocol_frozen=protocol_frozen)
+        result, daily = score_run(histories, risk_free, buy_hold=buy_hold, protocol_frozen=protocol_frozen)
         run_id = f"{stamp}_{run_name}_{algorithm}_s{seed}"
         returns_file = returns_dir / f"{run_id}.csv"
         try:
@@ -293,6 +345,8 @@ def log_runs(
             "last_test_day": daily["date"].iloc[-1],
             "config_seeds": len(runs),
             "config_sharpe_daily": _json_number(pooled["sharpe_daily"]),
+            **({"config_alpha_sharpe_daily": _json_number(pooled["alpha_sharpe_daily"])}
+               if "alpha_sharpe_daily" in pooled else {}),
             "git_dirty": dirty,
             **(notes or {}),
         }

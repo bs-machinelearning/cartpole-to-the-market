@@ -73,17 +73,70 @@ def test_random_shift_never_returns_the_agent_itself():
     assert all(not np.array_equal(b.random_shift(pos, rng), pos) for _ in range(100))
 
 
+# Two test windows of different lengths, each with three sleeves (say ETFs or seeds).
+WINDOWS = [
+    [WINDOW, WINDOW[::-1].copy(), 1 - WINDOW],
+    [np.arange(124) % 2, np.arange(124) // 62, np.ones(124, dtype=int)],
+]
+
+
 def test_draws_are_reproducible_from_their_seed():
-    sets = [WINDOW, WINDOW[::-1].copy()]
-    first = dict(b.random_trader_draws(sets, n_draws=5))
-    again = dict(b.random_trader_draws(sets, n_draws=5))
+    first = dict(b.random_trader_draws(WINDOWS, n_draws=5))
+    again = dict(b.random_trader_draws(WINDOWS, n_draws=5))
     assert list(first) == [0, 1, 2, 3, 4]
     for seed in first:
-        for x, y in zip(first[seed], again[seed]):
-            assert np.array_equal(x, y)
+        for wx, wy in zip(first[seed], again[seed]):
+            for x, y in zip(wx, wy):
+                assert np.array_equal(x, y)
     # and draw 3 is the same whether made alone or in the loop
-    for x, y in zip(b.random_trader_draw(sets, 3), first[3]):
-        assert np.array_equal(x, y)
+    for wx, wy in zip(b.random_trader_draw(WINDOWS, 3), first[3]):
+        for x, y in zip(wx, wy):
+            assert np.array_equal(x, y)
+
+
+def test_every_sleeve_in_a_window_gets_the_same_shift():
+    # label each day by its index, so the shift can be read back from any sleeve
+    windows = [[np.arange(126)] * 4, [np.arange(124)] * 4]
+    shifts_seen = set()
+    for seed in range(50):
+        drawn = b.random_trader_draw(windows, seed)
+        expected = b.window_shifts([126, 124], seed)
+        for w, (n, sleeves) in enumerate(zip([126, 124], drawn)):
+            used = {shift_used(p, n) for p in sleeves}
+            assert used == {expected[w]}  # one shift for every sleeve in the window
+            assert 21 <= expected[w] <= n - 21
+        shifts_seen.add(tuple(expected))
+    assert len(shifts_seen) > 1  # the shift changes from draw to draw
+
+
+def test_window_shifts_depend_only_on_the_draw_and_the_lengths():
+    assert b.window_shifts([126, 124, 128], 7) == b.window_shifts([126, 124, 128], 7)
+    # windows get their own shifts: over many draws the two windows often differ
+    differ = sum(a != c for a, c in (b.window_shifts([126, 126], d) for d in range(100)))
+    assert differ > 50
+
+
+def test_shared_shift_keeps_the_sleeves_aligned():
+    # two seeds that trade at exactly the same times stay identical after a draw;
+    # independent shifts would pull them apart and smooth the null portfolio
+    seed_a, seed_b = WINDOW.copy(), WINDOW.copy()
+    for d in range(20):
+        (a, c), = b.random_trader_draw([[seed_a, seed_b]], d)
+        assert np.array_equal(a, c)
+
+
+def test_a_window_with_sleeves_of_different_lengths_is_refused():
+    with pytest.raises(ValueError):
+        b.random_trader_draw([[np.zeros(126), np.zeros(125)]], 0)
+    with pytest.raises(ValueError):
+        b.random_trader_draw([[]], 0)
+
+
+def test_half_positions_are_shifted_as_they_are():
+    pos = np.where(WINDOW == 1, 0.5, 0.0)
+    (s,), = b.random_trader_draw([[pos]], 0)
+    assert set(np.unique(s)) <= {0.0, 0.5}
+    assert s.sum() == pos.sum()
 
 
 def test_random_trader_pvalue_passes_exactly_at_p_005():
@@ -146,6 +199,41 @@ def test_continuous_record_pays_entry_once_across_windows():
     h = b.run_baseline("buy_hold", LOG_RETURNS, k=1, cost_bps=10, days=[2, 3] + [4, 5, 6])
     _, _, cost = b.history_columns(h)
     assert cost.sum() == pytest.approx(0.001)
+
+
+def test_half_positions_go_through_the_environment_as_half():
+    # 0.5 used to be turned into 0 (flat) by int(); it must hold half the asset
+    pos = [0.5, 0.5, 1, 0, 0.5]
+    h = b.run_positions(LOG_RETURNS, pos, k=1, cost_bps=10, days=DAYS)
+    p, net, cost = b.history_columns(h)
+    assert list(p) == pos
+    r = LOG_RETURNS[DAYS]
+    half = lambda x: math.log1p(0.5 * math.expm1(x))
+    # changes: 0 -> 0.5, 0.5 -> 1, 1 -> 0, 0 -> 0.5: sizes 0.5, 0.5, 1, 0.5 at 10 bps
+    assert cost == pytest.approx([0.0005, 0, 0.0005, 0.001, 0.0005])
+    gross = [half(r[0]), half(r[1]), r[2], 0.0, half(r[4])]
+    assert net == pytest.approx(np.array(gross) - cost)
+    # and the metrics give a half position half the risk-free rate
+    rf = 0.0002
+    assert m.sleeve_simple_returns(net, p, rf)[0] == pytest.approx(math.expm1(net[0]) + 0.5 * rf)
+
+
+def test_whole_positions_are_unchanged_by_the_half_option():
+    pos = [1, 0, 1, 0, 1]
+    h = b.run_positions(LOG_RETURNS, pos, k=1, cost_bps=10, days=DAYS)
+    p, net, _ = b.history_columns(h)
+    assert list(p) == pos
+    assert net.sum() == pytest.approx(0.08026, abs=1e-5)
+
+
+def test_positions_other_than_0_half_or_1_are_refused():
+    assert b.positions_to_actions([0, 1, 0.5, 1.0]) == ([0, 1, 2, 1], True)
+    assert b.positions_to_actions([0, 1]) == ([0, 1], False)
+    for bad in ([0.3], [2], [-1], [0.49]):
+        with pytest.raises(ValueError):
+            b.positions_to_actions(bad)
+        with pytest.raises(ValueError):
+            b.run_positions(LOG_RETURNS, bad * 5, k=1, cost_bps=0, days=DAYS)
 
 
 def test_wrong_number_of_positions_is_refused():

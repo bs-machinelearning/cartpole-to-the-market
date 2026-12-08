@@ -59,7 +59,7 @@ def main():
     }
     config_path = CONFIG.relative_to(REPO_ROOT).as_posix()
 
-    # 3. Buy and hold first: its portfolio is the benchmark for alpha in later agent runs.
+    # 3. Buy and hold first: later agent runs pass its tables as buy_hold, for alpha measured sleeve by sleeve.
     for name in ("buy_hold", "flat"):
         histories = scoring.baseline_histories(name, returns, windows, k=cfg["k"], cost_bps=cfg["cost_bps"])
         rows, pooled = scoring.log_runs(
