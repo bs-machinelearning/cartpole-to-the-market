@@ -15,7 +15,7 @@
 | `algorithm` | `PPO` or `DQN` (or a baseline name: `buy_hold`, `flat`, `random_turnover`) | `PPO` |
 | `seed` | Integer seed used for Python, NumPy, PyTorch and the environment | `0` |
 | `fold` | Walk-forward fold number; `none` for CartPole and Acrobot runs | `none` |
-| `status` | One of `completed`, `abandoned`, `crashed`, `control` | `control` |
+| `status` | One of `completed`, `abandoned`, `crashed`, `buggy`, `control`. `buggy` marks a market run found buggy after it was scored: its row and returns stay (see the protocol's Bug fixes after seeing market results) | `control` |
 | `test_sharpe_per_period` | Daily Sharpe ratio on the test window, **not annualised**; empty for control runs | `0.042` |
 | `other_metrics` | Short JSON string, no commas outside the JSON quotes | `{"mean_return": 500}` |
 | `returns_path` | Path to the saved test-period daily return series; empty for control runs | `results/returns/20261115_ppo_spy_s0.csv` |

@@ -28,7 +28,11 @@ COLUMNS = [
     "algorithm", "seed", "fold", "status", "test_sharpe_per_period",
     "other_metrics", "returns_path",
 ]
-STATUSES = {"completed", "abandoned", "crashed", "control"}
+STATUSES = {"completed", "abandoned", "crashed", "buggy", "control"}
+# A run found to be buggy after it was scored (protocol: Bug fixes after seeing
+# market results) keeps its row and its saved returns, with status "buggy".
+# It stays in M, is left out of V[SR] and rho, and is never the headline.
+HAS_RESULTS = {"completed", "buggy"}
 ALGORITHMS = {"PPO", "DQN", "buy_hold", "flat", "random_turnover"}
 CONTROL_ENVS = {"CartPole-v1", "Acrobot-v1"}
 
@@ -89,6 +93,8 @@ def check_row(row: dict[str, str]) -> tuple[list[str], list[str]]:
     is_control = status == "control" or get("environment") in CONTROL_ENVS
     if is_control and fold != "none":
         errors.append("control runs must have fold 'none'")
+    if status == "buggy" and is_control:
+        errors.append("status 'buggy' is for market runs found buggy after scoring, not control runs")
 
     sharpe = get("test_sharpe_per_period")
     if sharpe:
@@ -99,8 +105,8 @@ def check_row(row: dict[str, str]) -> tuple[list[str], list[str]]:
                 f"test_sharpe_per_period {sharpe} is very large for a daily Sharpe; "
                 "was it annualised by mistake?"
             )
-    elif status == "completed" and not is_control:
-        errors.append("completed market runs need a test_sharpe_per_period")
+    elif status in HAS_RESULTS and not is_control:
+        errors.append(f"{status} market runs need a test_sharpe_per_period")
 
     metrics = get("other_metrics")
     if metrics:
@@ -111,9 +117,9 @@ def check_row(row: dict[str, str]) -> tuple[list[str], list[str]]:
             errors.append(f"other_metrics is not a JSON object like {{\"mean_return\": 500}}: {metrics}")
 
     returns_path = get("returns_path")
-    if status == "completed" and not is_control:
+    if status in HAS_RESULTS and not is_control:
         if not returns_path:
-            errors.append("completed market runs need a returns_path")
+            errors.append(f"{status} market runs need a returns_path")
         elif not (REPO_ROOT / returns_path).exists():
             warnings.append(f"returns_path '{returns_path}' does not exist on this computer")
 

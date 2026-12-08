@@ -69,3 +69,24 @@ def test_unknown_commit_is_a_warning(tmp_path):
     errors, warnings = check_log(write_log(tmp_path, [dict(GOOD_CONTROL, git_commit="unknown")]))
     assert errors == []
     assert any("unknown" in w for w in warnings)
+
+
+def test_buggy_market_run_keeps_its_results(tmp_path, monkeypatch):
+    # a run found buggy after scoring stays in the log with its Sharpe and saved returns
+    monkeypatch.setattr("Reference.evaluation.check_run_log.REPO_ROOT", tmp_path)
+    (tmp_path / "returns.csv").write_text("date,portfolio_return\n")
+    buggy = dict(GOOD_CONTROL, environment="TradingEnv-v0", fold="none", status="buggy",
+                 test_sharpe_per_period="0.03", returns_path="returns.csv")
+    assert check_log(write_log(tmp_path, [buggy])) == ([], [])
+
+
+def test_buggy_market_run_without_results_is_caught(tmp_path):
+    buggy = dict(GOOD_CONTROL, environment="TradingEnv-v0", fold="none", status="buggy")
+    errors, _ = check_log(write_log(tmp_path, [buggy]))
+    assert any("buggy market runs need a test_sharpe_per_period" in e for e in errors)
+    assert any("buggy market runs need a returns_path" in e for e in errors)
+
+
+def test_control_runs_cannot_be_buggy(tmp_path):
+    errors, _ = check_log(write_log(tmp_path, [dict(GOOD_CONTROL, status="buggy")]))
+    assert any("not control runs" in e for e in errors)
