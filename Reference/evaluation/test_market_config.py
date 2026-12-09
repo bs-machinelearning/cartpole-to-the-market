@@ -9,9 +9,24 @@ from Reference.evaluation import market_config as mc
 def test_the_frozen_config_loads_and_its_data_files_match():
     config = mc.load_market_config()
     assert config["code_version"] >= 1
-    fp = mc.run_fingerprint(config)
+    fp = mc.run_fingerprint(config, machine=False)
     assert set(fp) == {"code_version", "prices_sha256", "risk_free_quotes_sha256"}
     assert all(len(fp[k]) == 64 for k in ("prices_sha256", "risk_free_quotes_sha256"))
+
+
+def test_the_fingerprint_says_where_the_fit_ran():
+    import platform
+    from importlib import metadata
+
+    fp = mc.run_fingerprint(mc.load_market_config())
+    for key in ("platform", "processor", "python", *mc.LIBRARIES):
+        assert key in fp
+    assert fp["platform"] == platform.platform(terse=True)
+    assert fp["numpy"] == metadata.version("numpy")
+    # no hostname: the log's owner column already says whose machine it was
+    assert platform.node() not in json.dumps(fp)
+    # it must fit in the run log's other_metrics, which is JSON
+    assert json.loads(json.dumps(fp)) == fp
 
 
 def copy_setup(tmp_path):

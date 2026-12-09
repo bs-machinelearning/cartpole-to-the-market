@@ -14,18 +14,27 @@ The launcher calls ``load_market_config`` once at start and writes
 ``run_fingerprint(config)`` into every run's ``other_metrics``:
 
     config = load_market_config()
-    fingerprint = run_fingerprint(config)   # {"code_version": 1, "prices_sha256": ..., ...}
+    fingerprint = run_fingerprint(config)   # {"code_version": 1, "prices_sha256": ..., "platform": ..., ...}
+
+The fingerprint also says where the fit ran (``machine_info``): the same seed
+gives slightly different numbers on a Mac and on the cluster, so every row
+records the operating system, processor and library versions. No hostname is
+stored; the run log's ``owner`` column already says whose machine it was.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import platform
+from importlib import metadata
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = REPO_ROOT / "3. Honest Evaluation" / "config_market_training.json"
 DATA_FILES = ("prices", "risk_free_quotes")
+# Libraries whose version can change a fit's numbers; uv.lock pins them.
+LIBRARIES = ("torch", "stable-baselines3", "gymnasium", "numpy")
 
 
 def file_sha256(path) -> str:
@@ -67,9 +76,29 @@ def load_market_config(path=DEFAULT_CONFIG, *, verify=True, repo_root=REPO_ROOT)
     return config
 
 
-def run_fingerprint(config: dict) -> dict:
-    """What every run's log row records about its code and data (for other_metrics)."""
+def machine_info() -> dict:
+    """Where a fit runs: operating system, processor, Python and library versions.
+
+    A library that is not installed is recorded as None.
+    """
+    out = {
+        "platform": platform.platform(terse=True),
+        "processor": platform.machine(),
+        "python": platform.python_version(),
+    }
+    for lib in LIBRARIES:
+        try:
+            out[lib] = metadata.version(lib)
+        except metadata.PackageNotFoundError:
+            out[lib] = None
+    return out
+
+
+def run_fingerprint(config: dict, *, machine: bool = True) -> dict:
+    """What every run's log row records about its code, data and machine (for other_metrics)."""
     out = {"code_version": config["code_version"]}
     for name in DATA_FILES:
         out[f"{name}_sha256"] = config["data"][f"{name}_sha256"]
+    if machine:
+        out.update(machine_info())
     return out
