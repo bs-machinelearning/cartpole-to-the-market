@@ -1,4 +1,11 @@
 {
+  "code_version": 1,
+  "data": {
+    "prices": "results/data_revision/20261119T203414986964Z/proposed_primary_adjusted_closes.csv",
+    "prices_sha256": "0549ef9b35961437376080e4b3c050c6f46f239d1472ed77321377376292c58e",
+    "risk_free_quotes": "results/data_revision/20261119T203414986964Z/risk_free_quotes.csv",
+    "risk_free_quotes_sha256": "e00fb130d92d2875edae1a47f452525eed9b770fde2a841b7f1464d65a7bd4fd"
+  },
   "budget": 100000,
   "reward_scale": 100,
   "k": 20,
