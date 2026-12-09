@@ -30,6 +30,27 @@ the selected values. Setting selection used the control and feasibility
 results and was completed before evaluating any window from July 2009 onward.
 Record any change after the freeze as a new trial.
 
+### Run the honest grid
+
+From the repository root, run the full grid on one cluster node with up to 12
+simultaneous fits.
+
+```sh
+uv run --locked python "3. Honest Evaluation/run_market_training.py" \
+  --owner Francesco --seeds 0 1 2 3 4 5 6 7 8 9 --parallel-fits 12
+```
+
+For the laptop fallback, pass only your assigned seeds and use four parallel
+fits (the default) or a lower limit if needed.
+
+```sh
+uv run --locked python "3. Honest Evaluation/run_market_training.py" \
+  --owner Stefan --seeds 2 3 --parallel-fits 4
+```
+
+The launcher runs PPO and DQN by default. It appends one run-log row per
+algorithm and seed after all four ETFs finish.
+
 ## Week 4 compute check
 
 Run `uv run python "3. Honest Evaluation/time_dev_training.py"` from the
