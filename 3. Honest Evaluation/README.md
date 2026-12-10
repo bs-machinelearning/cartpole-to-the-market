@@ -51,6 +51,12 @@ uv run --locked python "3. Honest Evaluation/run_market_training.py" \
 The launcher runs PPO and DQN by default. It appends one run-log row per
 algorithm and seed after all four ETFs finish.
 
+If one fit fails, the others keep running and the launcher lists the failed
+seeds at the end. If the job stops for any reason, run the same command
+again: fits already logged as completed with the same `code_version` are
+skipped, so no seed is logged twice. A row marked `buggy` or `crashed` does
+not count as done and is run again.
+
 ## Week 4 compute check
 
 Run `uv run python "3. Honest Evaluation/time_dev_training.py"` from the

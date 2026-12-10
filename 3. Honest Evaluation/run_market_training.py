@@ -1,10 +1,11 @@
 """Run the frozen honest market experiment, or a development-only rehearsal."""
 
 import argparse
+import itertools
 import json
 import multiprocessing
 import sys
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import CancelledError, ProcessPoolExecutor
 from pathlib import Path
 
 import pandas as pd
@@ -16,9 +17,12 @@ sys.path.insert(0, str(REPO_ROOT))
 from Reference.data.daily_log_returns import daily_log_returns  # noqa: E402
 from Reference.data.walk_forward import build_walk_forward_windows, run_walk_forward  # noqa: E402
 from Reference.evaluation import scoring  # noqa: E402
+from Reference.evaluation.launch import collect, logged_fits, print_failure  # noqa: E402
 from Reference.evaluation.market_config import DEFAULT_CONFIG, load_market_config, run_fingerprint  # noqa: E402
 
 ETFS = ["SPY", "TLT", "GLD", "DBC"]
+RUN_LOG = scoring.DEFAULT_LOG
+RETURNS_DIR = scoring.DEFAULT_RETURNS_DIR
 
 
 def run_sleeve(etf, windows, fit_config, returns, run_name):
@@ -101,8 +105,17 @@ def main():
         "reward_scale": config["reward_scale"],
     }
 
-    algorithms = [args.algorithm] if args.algorithm else config["algorithms"]
-    worker_count = min(args.parallel_fits, len(args.seeds) * len(algorithms) * len(ETFS))
+    algorithms = [args.algorithm] if args.algorithm else list(config["algorithms"])
+    # A restarted job skips the fits it already logged, so it never logs a seed twice.
+    already = logged_fits(environment, config["code_version"], RUN_LOG)
+    todo = [(seed, algorithm) for seed in args.seeds for algorithm in algorithms
+            if (seed, algorithm) not in already]
+    for seed, algorithm in sorted(set(itertools.product(args.seeds, algorithms)) & already):
+        print(f"Skipping {run_name} {algorithm} seed {seed}: already in the run log", flush=True)
+    if not todo:
+        print("Nothing to run: every requested fit is already in the run log.", flush=True)
+        return
+    worker_count = min(args.parallel_fits, len(todo) * len(ETFS))
     # Each worker handles one ETF's windows in order so test positions carry forward.
     # Spawn gives each worker its own PyTorch and RNG state.
     with ProcessPoolExecutor(
@@ -113,51 +126,71 @@ def main():
     ) as executor:
         futures = {}
         pending_histories = {}
-        for seed in args.seeds:
-            for algorithm in algorithms:
-                fit_config = {
-                    "algorithm": algorithm,
-                    "seed": seed,
-                    "k": config["k"],
-                    "cost_bps": config["cost_bps"],
-                    "budget": config["budget"],
-                    "reward_scale": config["reward_scale"],
-                    "hyperparameters": {
-                        **config["algorithms"][algorithm],
-                        "device": config["device"],
-                    },
-                }
-                pending_histories[seed, algorithm] = {}
-                for etf in ETFS:
-                    future = executor.submit(
-                        run_sleeve, etf, windows, fit_config, returns[etf], run_name,
-                    )
-                    futures[future] = (seed, algorithm, etf)
+        for seed, algorithm in todo:
+            fit_config = {
+                "algorithm": algorithm,
+                "seed": seed,
+                "k": config["k"],
+                "cost_bps": config["cost_bps"],
+                "budget": config["budget"],
+                "reward_scale": config["reward_scale"],
+                "hyperparameters": {
+                    **config["algorithms"][algorithm],
+                    "device": config["device"],
+                },
+            }
+            pending_histories[seed, algorithm] = {}
+            for etf in ETFS:
+                future = executor.submit(
+                    run_sleeve, etf, windows, fit_config, returns[etf], run_name,
+                )
+                futures[future] = (seed, algorithm, etf)
+
+        def on_result(label, history):
+            seed, algorithm, etf = label
+            histories = pending_histories.get((seed, algorithm))
+            if histories is None:  # another ETF of this fit already failed
+                return
+            histories[etf] = history
+            if len(histories) != len(ETFS):
+                return
+            # Only the launcher writes results, once all four ETFs have finished.
+            del pending_histories[seed, algorithm]
+            rows, _ = scoring.log_runs(
+                {seed: {etf: histories[etf] for etf in ETFS}}, risk_free,
+                algorithm=algorithm, owner=args.owner,
+                config=DEFAULT_CONFIG.relative_to(REPO_ROOT).as_posix(), environment=environment,
+                run_name=run_name, buy_hold=buy_hold, notes=notes, protocol_frozen=protocol_frozen,
+                log_path=RUN_LOG, returns_dir=RETURNS_DIR,
+            )
+            print(f"Logged {rows[0]['run_id']}", flush=True)
+
+        def on_failure(label, error):
+            # One failed ETF means this seed and algorithm cannot be logged: drop it,
+            # stop its other ETFs if they have not started, and let every other fit go on.
+            if isinstance(error, CancelledError):  # stopped on purpose after a sibling failed
+                return
+            seed, algorithm, etf = label
+            pending_histories.pop((seed, algorithm), None)
+            for future, other in futures.items():
+                if other[:2] == (seed, algorithm):
+                    future.cancel()
+            print_failure(f"{run_name} {algorithm} seed {seed}, ETF {etf}", error)
 
         try:
-            for future in as_completed(futures):
-                seed, algorithm, etf = futures[future]
-                histories = pending_histories[seed, algorithm]
-                try:
-                    histories[etf] = future.result()
-                except Exception as error:
-                    error.add_note(f"{run_name} {algorithm} seed {seed}, ETF {etf}")
-                    raise
-                if len(histories) != len(ETFS):
-                    continue
-
-                # Only the launcher writes results, once all four ETFs have finished.
-                rows, _ = scoring.log_runs(
-                    {seed: {etf: histories[etf] for etf in ETFS}}, risk_free,
-                    algorithm=algorithm, owner=args.owner,
-                    config=DEFAULT_CONFIG.relative_to(REPO_ROOT).as_posix(), environment=environment,
-                    run_name=run_name, buy_hold=buy_hold, notes=notes, protocol_frozen=protocol_frozen,
-                )
-                del pending_histories[seed, algorithm]
-                print(f"Logged {rows[0]['run_id']}", flush=True)
+            failures = collect(futures, on_result, on_failure)
         finally:
             for future in futures:
                 future.cancel()
+
+    failed = sorted({label[:2] for label, error in failures
+                     if not isinstance(error, CancelledError)})
+    if failed:
+        listed = ", ".join(f"{algorithm} seed {seed}" for seed, algorithm in failed)
+        print(f"\n{len(failed)} fit(s) failed and were not logged: {listed}.", flush=True)
+        print("Fix the cause, then run the same command again: logged fits are skipped.", flush=True)
+        sys.exit(1)
+    print("All requested fits are in the run log.", flush=True)
 
 
 if __name__ == "__main__":
