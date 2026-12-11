@@ -58,9 +58,7 @@ def effective_trials(rho, m):
     """N-hat = rho + (1 - rho) x M, with a negative rho set to 0 (so N-hat <= M)."""
     if m < 1:
         raise ValueError("M must be at least 1")
-    rho = max(0.0, float(rho))
-    if rho > 1:
-        raise ValueError("a correlation cannot exceed 1")
+    rho = min(1.0, max(0.0, float(rho)))  # rounding can push a correlation a hair above 1
     return rho + (1.0 - rho) * m
 
 
@@ -82,24 +80,24 @@ def _varies(x):
 
 
 def average_correlation(series):
-    """Average pairwise correlation of the configurations' series on the dates they share.
+    """Average pairwise correlation of the configurations' series, each pair on the dates it shares.
 
     ``series`` is {name: pandas Series indexed by date}. Series that do not vary are left
     out. Returns (rho, names used); rho is 0 with fewer than two usable series. The
     negative-rho rule is applied in ``effective_trials``, not here.
     """
-    import pandas as pd
-
     usable = {k: v.dropna() for k, v in series.items() if _varies(v.dropna().to_numpy())}
     names = sorted(usable)
     if len(names) < 2:
         return 0.0, names
-    frame = pd.concat({k: usable[k] for k in names}, axis=1, join="inner")
-    if len(frame) < 3:
-        raise ValueError("the configurations share fewer than three dates")
-    c = frame.corr().to_numpy()
-    pairs = c[np.triu_indices(len(names), k=1)]
-    return float(pairs.mean()), names
+    pairs = []
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            x, y = usable[a].align(usable[b], join="inner")
+            if len(x) < 3:
+                raise ValueError(f"{a} and {b} share fewer than three dates")
+            pairs.append(float(np.corrcoef(x.to_numpy(), y.to_numpy())[0, 1]))
+    return float(np.mean(pairs)), names
 
 
 def sharpe_for_spread(x):

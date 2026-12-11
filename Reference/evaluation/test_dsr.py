@@ -39,6 +39,7 @@ def test_effective_trials():
     assert dsr.effective_trials(1.0, 2) == 1
     assert dsr.effective_trials(0.3, 2) == pytest.approx(1.7)
     assert dsr.effective_trials(-0.4, 2) == 2  # a negative rho is set to 0: N-hat never exceeds M
+    assert dsr.effective_trials(1 + 1e-12, 2) == 1  # rounding above 1 is clipped
 
 
 def test_the_spread_has_a_floor():
@@ -47,7 +48,7 @@ def test_the_spread_has_a_floor():
     assert dsr.variance_with_floor([0.0, 0.2], 1001) == pytest.approx(0.02)
 
 
-def test_average_correlation_uses_shared_dates_and_skips_series_that_do_not_vary():
+def test_average_correlation_uses_each_pairs_shared_dates_and_skips_series_that_do_not_vary():
     rng = np.random.default_rng(0)
     days = pd.bdate_range("2020-01-01", periods=300)
     base = rng.normal(size=300)
@@ -64,3 +65,14 @@ def test_a_series_that_does_not_vary_gets_sharpe_zero_for_the_spread():
     assert dsr.sharpe_for_spread(np.full(10, 0.001)) == 0.0
     x = np.array([0.01, -0.02, 0.03, 0.0])
     assert dsr.sharpe_for_spread(x) == pytest.approx(x.mean() / x.std(ddof=1))
+
+
+def test_each_pair_uses_its_own_shared_dates():
+    rng = np.random.default_rng(1)
+    days = pd.bdate_range("2020-01-01", periods=300)
+    a = pd.Series(rng.normal(size=300), index=days)
+    b = pd.Series(a.to_numpy() + rng.normal(size=300), index=days)
+    c = (a * 0.5 + pd.Series(rng.normal(size=300), index=days))[200:]  # only the last 100 days
+    rho, _ = dsr.average_correlation({"a": a, "b": b, "c": c})
+    expected = np.mean([np.corrcoef(a, b)[0, 1], np.corrcoef(a[200:], c)[0, 1], np.corrcoef(b[200:], c)[0, 1]])
+    assert rho == pytest.approx(expected)
