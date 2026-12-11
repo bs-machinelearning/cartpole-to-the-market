@@ -49,7 +49,45 @@ To be written last.
 #v(1em)
 
 = Introduction
-// Lead: the claim we test (Zhang, Zohren and Roberts, 2019), why backtests mislead, our question.
+// Lead: draft.
+
+Deep reinforcement learning agents have been reported to
+trade profitably after transaction costs. Zhang, Zohren
+and Roberts (2019) train agents on 50 futures contracts
+and report that their best agent (DQN) reaches an
+annualised Sharpe ratio of 1.29 out of sample from 2011
+to 2019, against 0.44 for the best trend-following rule
+and 0.06 for buying and holding. Results of this kind
+are usually produced by a backtest: the agent is trained
+on past prices and then scored on a later stretch of the
+same history. A backtest can overstate an edge in several
+ordinary ways. Test data may leak into training through a
+random rather than chronological split. Transaction costs
+may be left out, which flatters agents that trade often.
+The agent may see a price before it could have traded on
+it. And when many versions of an agent are tried, the best
+one will look good by luck alone
+(Bailey and López de Prado, 2014).
+
+This project asks how much of a trading agent's apparent
+edge survives an honest evaluation. We train PPO and DQN
+agents on four liquid ETFs (SPY, TLT, GLD and DBC) and
+score them out of sample over 16.5 years of daily data,
+using walk-forward splits, realistic costs, a cash rate
+for days out of the market and a reporting protocol fixed
+before any test result was seen. The main claim is tested
+on the agent's alpha over buy-and-hold, after deflating
+its Sharpe ratio for the number of configurations tried.
+We then switch the three shortcuts back on, one at a time
+and together, to measure how much apparent edge each one
+creates.
+
+The project is built in three stages. A control stage
+checks that the agents learn on standard benchmarks
+(CartPole and Acrobot). The honest stage trains and
+scores the agents under the frozen protocol. The final
+stage breaks the protocol on purpose and deflates the
+results for the number of trials.
 
 = Method
 == Agents and the control stage
@@ -102,11 +140,86 @@ training seeds, alongside the number of solved seeds.
 == Data, walk-forward splits and embargo
 // Data
 == Metrics and baselines
-// Eval
+// Eval: draft.
+
+Each ETF is traded as its own sleeve. On every trading day
+the agent holds the ETF (position 1) or cash (position 0).
+A sleeve's daily log return from the environment, net of
+costs, is converted to a simple return, and on days in
+cash the sleeve earns the risk-free rate: the 3-month
+Treasury bill yield (\^IRX), converted to a daily rate as
+$(1 + y)^(1 slash 252) - 1$. A change of position costs
+2 basis points. The headline series is the equal-weight
+portfolio of all ETF sleeves across all ten training
+seeds, rebalanced daily at no cost.
+
+All Sharpe ratios are daily: the mean of the excess return
+over the risk-free rate divided by its sample standard
+deviation. Annualised values (multiplied by $sqrt(252)$)
+are shown for display only. The 95% interval on a Sharpe
+ratio uses the standard error that allows for skewness
+and fat tails, the same one the Deflated Sharpe Ratio
+uses. We also report yearly return and volatility,
+maximum drawdown, turnover, exposure and costs paid.
+
+The main-claim measure is alpha over buy-and-hold,
+measured sleeve by sleeve. Each sleeve's daily excess
+return is regressed on its own ETF's buy-and-hold excess
+return over the whole test period, giving one beta per
+sleeve. The sleeve's alpha series is its excess return
+minus beta times the benchmark's excess return, and a
+configuration's alpha series is the equal-weight average
+across ETFs and seeds. A single beta against the
+equal-weight buy-and-hold portfolio is not used, because
+it would count a lasting tilt between ETFs as alpha. For
+a long/flat agent a linear alpha partly absorbs good
+timing into beta, so the test is conservative.
+
+Three baselines run through the same environment, costs,
+test windows and portfolio construction. Buy-and-hold is
+always long and pays its entry cost once. Always-flat
+holds cash and earns the risk-free rate. A random trader
+keeps the agent's own positions but shifts them in time
+by a random number of days within each test window, which
+keeps the agent's turnover and exposure while breaking
+any link with the prices.
 == The three shortcuts and the factorial design
 // Exp
 == Reporting protocol and trial counting
-// Lead, Eval
+// Lead, Eval: draft.
+
+The reporting protocol was written and frozen before any
+agent was scored on test data; the frozen version is
+tagged `protocol-v1` in the repository. It fixes the
+metrics, the baselines, the main claim, the rule for
+counting trials and how each result may be described.
+Debugging used only a development slice of data from
+before the first test window.
+
+Every run is recorded in a run log with its code commit,
+configuration, seed, status and a fingerprint of the code
+version, the data files (SHA-256 hashes) and the machine
+it ran on. Runs are never deleted: a run later found to be
+wrong is marked as buggy, stays in the trial count and
+its fixed version counts as a new trial.
+
+The Deflated Sharpe Ratio (Bailey and López de Prado,
+2014) is the probability that the true Sharpe ratio
+exceeds the highest Sharpe ratio expected by luck among
+the configurations tried. The search family contains
+every honest configuration ever scored; at the freeze it
+held two, PPO and DQN (M = 2). The effective number of
+independent tries is $hat(N) = rho + (1 - rho) M$, where
+$rho$ is the average correlation between the
+configurations' daily series. The spread of Sharpe ratios
+across configurations has a floor of $1 slash (T - 1)$,
+and the luck threshold is never allowed below zero. The
+main claim is that the headline configuration's alpha
+over buy-and-hold has a Deflated Sharpe Ratio of at least
+0.95 at $hat(N)$; the value at M is reported as a
+robustness check. With M = 2 the penalty for trying many
+configurations is small, so we also show the Deflated
+Sharpe Ratio at hypothetical N = 10, 50 and 100.
 
 = Control results
 
