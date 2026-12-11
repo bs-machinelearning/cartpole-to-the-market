@@ -35,6 +35,11 @@ STATUSES = {"completed", "abandoned", "crashed", "buggy", "control"}
 HAS_RESULTS = {"completed", "buggy"}
 ALGORITHMS = {"PPO", "DQN", "buy_hold", "flat", "random_turnover"}
 CONTROL_ENVS = {"CartPole-v1", "Acrobot-v1"}
+# other_metrics "slice": which family a market row belongs to. Only "honest" rows enter the
+# Deflated Sharpe Ratio's search family, so a break-it cell, a re-scoring variant (cost sweep,
+# one-day delay, Stooq, long/short) or the {0, 1/2, 1} side check must never be marked honest.
+SLICES = {"honest", "development", "break_it", "rescore", "side_check"}
+NOT_HONEST_MARKERS = ("cell", "variant", "half")
 
 # A daily Sharpe ratio above this is almost certainly annualised by mistake
 # (a daily Sharpe of 0.2 is already about 3.2 annualised).
@@ -111,10 +116,13 @@ def check_row(row: dict[str, str]) -> tuple[list[str], list[str]]:
     metrics = get("other_metrics")
     if metrics:
         try:
-            if not isinstance(json.loads(metrics), dict):
+            other = json.loads(metrics)
+            if not isinstance(other, dict):
                 raise ValueError
         except ValueError:
             errors.append(f"other_metrics is not a JSON object like {{\"mean_return\": 500}}: {metrics}")
+        else:
+            errors += _slice_errors(other, get("environment"))
 
     returns_path = get("returns_path")
     if status in HAS_RESULTS and not is_control:
@@ -124,6 +132,22 @@ def check_row(row: dict[str, str]) -> tuple[list[str], list[str]]:
             warnings.append(f"returns_path '{returns_path}' does not exist on this computer")
 
     return errors, warnings
+
+
+def _slice_errors(other: dict, environment: str) -> list[str]:
+    """The slice rules that keep the search family clean (see SLICES)."""
+    if "slice" not in other:
+        return []
+    errors = []
+    if other["slice"] not in SLICES:
+        errors.append(f"slice '{other['slice']}' is not one of {sorted(SLICES)}")
+    if other["slice"] == "honest":
+        if environment != "TradingEnv-v0":
+            errors.append(f"slice 'honest' is only for the honest environment TradingEnv-v0, not '{environment}'")
+        marked = [m for m in NOT_HONEST_MARKERS if other.get(m)]
+        if marked:
+            errors.append(f"a row with {marked} is a break-it cell, variant or side check and cannot be slice 'honest'")
+    return errors
 
 
 def check_log(path: Path = DEFAULT_LOG) -> tuple[list[str], list[str]]:

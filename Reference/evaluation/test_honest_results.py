@@ -59,23 +59,36 @@ def evaluate(rows, tmp, **kw):
     return hr.evaluate(rows, root=tmp, seeds=SEEDS, **kw)
 
 
-def test_the_search_family_keeps_only_honest_rows_at_the_headline_cost(world):
+def test_the_search_family_is_the_honest_slice(world):
     tmp, rows, _ = world
     rows += [row("dev", "PPO", 0, "x", env="TradingEnv-v0-dev", slice="development"),
              row("half", "PPO", 0, "x", half=True),
              row("cell", "PPO", 0, "x", slice="break_it"),
-             row("sweep", "PPO", 0, "x", cost_bps=5),
-             row("otherdata", "PPO", 0, "x", prices_sha256="different"),
              {**row("noslice", "PPO", 0, "x"), "_other": {"code_version": 1, "cost_bps": 2}}]
-    family = hr.search_family(rows, hashes={"prices_sha256": "abc"})
+    family = hr.search_family(rows)
     assert sorted(k[1] for k in family) == ["DQN", "PPO"]
     assert all(len(v) == 3 for v in family.values())
 
 
-def test_the_benchmark_is_buy_and_hold_at_the_headline_cost(world):
+def test_other_data_or_cost_is_a_new_trial_benchmarked_on_its_own_data(world):
+    tmp, rows, new_run = world
+    rows += [new_run(f"new{s}", "PPO", s, prices_sha256="new") for s in SEEDS]
+    res = evaluate(rows, tmp)
+    assert res["M"] == 3
+    new = next(k for k in res["configs"] if "prices_sha256=new" in k)
+    assert res["configs"][new]["status"] == "no_benchmark"  # no buy and hold on the new data yet
+    rows.append(new_run("bhnew", "buy_hold", 0, prices_sha256="new"))
+    res = evaluate(rows, tmp)
+    assert res["configs"][new]["status"] == "complete" and res["buy_hold_runs"][new] == "bhnew"
+
+
+def test_the_benchmark_matches_cost_and_data_and_a_choice_is_noted(world):
     tmp, rows, new_run = world
     rows.append(new_run("zbh5", "buy_hold", 0, cost_bps=5))  # later, but another cost level
     assert hr.baseline_row(rows, "buy_hold")["run_id"] == "bh"
+    rows.append(new_run("zbh2", "buy_hold", 0))
+    notes = []
+    assert hr.baseline_row(rows, "buy_hold", notes=notes)["run_id"] == "zbh2" and len(notes) == 1
 
 
 def test_pooling_matches_the_protocol_built_by_hand(world):
@@ -106,6 +119,14 @@ def test_a_buggy_configuration_counts_in_m_but_not_in_the_spread(world):
     assert sorted(res["main_claim"]["rho_configs"]) == ["DQN (code_version 1)", "PPO (code_version 1)"]
 
 
+def test_an_abandoned_configuration_scored_on_every_day_stays_in_the_spread(world):
+    tmp, rows, new_run = world
+    rows += [new_run(f"ab{s}", "A2C", s, status="abandoned") for s in SEEDS]
+    res = evaluate(rows, tmp)
+    assert res["M"] == 3 and res["configs"]["A2C (code_version 1)"]["status"] == "complete"
+    assert "A2C (code_version 1)" in res["main_claim"]["rho_configs"]
+
+
 def test_a_crash_rerun_with_the_same_seed_is_not_a_new_trial(world):
     tmp, rows, new_run = world
     rows.append(new_run("crash", "PPO", 1, status="crashed", n_days=50))
@@ -127,7 +148,7 @@ def test_a_configuration_missing_a_seed_or_covering_part_of_the_period_is_partia
 def test_two_complete_rows_for_one_seed_is_an_error(world):
     tmp, rows, new_run = world
     rows.append(new_run("dup", "PPO", 0))
-    with pytest.raises(ValueError, match="two complete rows"):
+    with pytest.raises(ValueError, match="two completed rows"):
         evaluate(rows, tmp)
 
 

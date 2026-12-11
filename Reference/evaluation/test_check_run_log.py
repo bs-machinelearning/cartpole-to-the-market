@@ -1,6 +1,7 @@
 """Tests for the run log checker. Run with: uv run python -m pytest Reference"""
 
 import csv
+import json
 
 from Reference.evaluation.check_run_log import COLUMNS, check_log
 
@@ -90,3 +91,20 @@ def test_buggy_market_run_without_results_is_caught(tmp_path):
 def test_control_runs_cannot_be_buggy(tmp_path):
     errors, _ = check_log(write_log(tmp_path, [dict(GOOD_CONTROL, status="buggy")]))
     assert any("not control runs" in e for e in errors)
+
+
+def test_slice_rules_keep_the_search_family_clean(tmp_path):
+    def market(run_id, env, other):
+        return {**GOOD_CONTROL, "run_id": run_id, "environment": env, "status": "abandoned",
+                "other_metrics": json.dumps(other)}
+
+    ok = [market("a", "TradingEnv-v0", {"slice": "honest"}),
+          market("b", "TradingEnv-v0", {"slice": "break_it", "cell": "R"}),
+          market("c", "TradingEnv-v0-dev", {"slice": "development"})]
+    assert check_log(write_log(tmp_path, ok))[0] == []
+    bad = [market("d", "TradingEnv-v0", {"slice": "sweep"}),
+           market("e", "TradingEnv-v0", {"slice": "honest", "cell": "R"}),
+           market("f", "TradingEnv-v0", {"slice": "honest", "half": True}),
+           market("g", "TradingEnv-v0-dev", {"slice": "honest"})]
+    errors, _ = check_log(write_log(tmp_path, bad))
+    assert len(errors) == 4

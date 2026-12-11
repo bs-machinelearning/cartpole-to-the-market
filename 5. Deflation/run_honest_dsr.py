@@ -9,7 +9,8 @@ retrained), and writes results/honest_dsr.json (every number) and results/honest
 (the tables for the report). All Sharpe ratios are daily; annualised values (x sqrt(252))
 are for display only.
 
-Only rows at the frozen config's cost and on its data files (checked by hash) enter. Changes
+Rows marked "slice": "honest" form the search family; cost and data (by hash) are part of
+each configuration, which is benchmarked against buy and hold on the same cost and data. Changes
 made after the freeze that produced no runs are listed in "5. Deflation/extra_trials.json"
 (a JSON list, one entry per change); each adds one to M.
 """
@@ -46,14 +47,14 @@ def pct(x):
 def dropped_dates(config):
     """Test-period sessions the common-dates rule dropped (from Data's missing-session files)."""
     folder = (REPO_ROOT / config["data"]["prices"]).parent
-    total = 0
+    dates = set()
     for etf in hr.ETFS:
         f = folder / f"{etf}_missing_sessions.csv"
         if not f.exists():
             return None
         d = pd.to_datetime(pd.read_csv(f).iloc[:, 0], errors="coerce").dropna()
-        total += int(((d >= TEST_START) & (d <= TEST_END)).sum())
-    return total
+        dates |= set(d[(d >= TEST_START) & (d <= TEST_END)])
+    return len(dates)  # distinct dates: a date missing for two ETFs is dropped once
 
 
 def render(res, dropped=None):
@@ -119,8 +120,10 @@ def render(res, dropped=None):
     for name, c in res["configs"].items():
         for note in c.get("notes", []):
             lines.append(f"  - {name}: {note}")
-    if dropped is not None:
-        lines.append(f"- Test-period dates dropped by the common-dates rule: {dropped}.")
+    lines.append("- Test-period dates dropped by the common-dates rule: "
+                 + (f"{dropped}." if dropped is not None else "unknown (a missing-session file is absent)."))
+    for note in res.get("benchmark_notes", []):
+        lines.append(f"- Benchmark: {note}")
 
     lines += ["", "## Conventions where the protocol is silent", ""]
     lines += [f"- {k.replace('_', ' ')}: {v}" for k, v in res["conventions"].items()]
@@ -129,13 +132,13 @@ def render(res, dropped=None):
 
 def main():
     config = load_market_config()
-    hashes = {"prices_sha256": config["data"]["prices_sha256"],
-              "risk_free_quotes_sha256": config["data"]["risk_free_quotes_sha256"]}
     extra = json.loads(EXTRA_TRIALS.read_text(encoding="utf-8")) if EXTRA_TRIALS.exists() else []
-    res = hr.evaluate(hr.read_log(), cost_bps=config["cost_bps"], hashes=hashes, extra_trials=len(extra))
+    res = hr.evaluate(hr.read_log(), extra_trials=len(extra))
     res["extra_trials_list"] = extra
     OUT_JSON.write_text(json.dumps(res, indent=2, default=float) + "\n", encoding="utf-8")
     OUT_MD.write_text(render(res, dropped_dates(config)), encoding="utf-8")
+    if res["main_claim"]["headline"] and res["configs"][res["headline"]].get("cost_bps") != config["cost_bps"]:
+        print("Note: the headline configuration is not at the frozen config's cost.")
     m = res["main_claim"]
     print(f"Headline: {m['headline']}. Main-claim DSR at N-hat = {m['DSR_at_N_hat']:.4f} "
           f"({'passes' if m['passes'] else 'fails'} the 0.95 cut-off).")

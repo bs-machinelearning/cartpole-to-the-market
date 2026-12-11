@@ -4,8 +4,10 @@ Everything is rebuilt from the run log and the daily tables in results/returns/,
 is retrained. Each daily table already holds every sleeve's simple return (cash interest
 included), its position and its cost, plus the risk-free rate.
 
-A configuration is one (config file, algorithm, code_version, budget, reward_scale, k) on the
-honest environment. Its series pool every ETF x seed sleeve with equal weights (protocol,
+A configuration is one (config file, algorithm, code_version, budget, reward_scale, k, cost,
+data hashes) among the rows marked "slice": "honest" on the honest environment. A run on other
+data or at another cost is therefore a separate trial, counted in M, and is benchmarked against
+the buy-and-hold row on the same data and cost. Its series pool every ETF x seed sleeve with equal weights (protocol,
 Metrics):
   - excess series: the equal-weight portfolio's return minus the risk-free rate;
   - alpha series: each sleeve's excess return minus its own beta x buy and hold's excess
@@ -31,7 +33,8 @@ HONEST_ENVIRONMENT = "TradingEnv-v0"
 BASELINES = {"buy_hold", "flat"}
 ETFS = ["SPY", "TLT", "GLD", "DBC"]
 PLANNED_SEEDS = tuple(range(10))  # protocol, Training: seeds 0-9
-SETTINGS = ("budget", "reward_scale", "k")
+SETTINGS = ("budget", "reward_scale", "k", "cost_bps", "prices_sha256", "risk_free_quotes_sha256")
+FULL_STATUSES = ("completed", "abandoned")  # scored on every test day: both enter V[SR] and rho
 
 
 def read_log(path=DEFAULT_LOG):
@@ -52,30 +55,21 @@ def read_daily(path, root=REPO_ROOT):
     return table.set_index("date").sort_index()
 
 
-def _matches(r, cost_bps, hashes):
-    """Same cost level and the same data files as the honest protocol."""
-    o = r["_other"]
-    if o.get("cost_bps") != cost_bps:
-        return False
-    return all(o.get(k) == v for k, v in (hashes or {}).items())
-
-
-def search_family(rows, *, cost_bps=2, hashes=None):
+def search_family(rows):
     """Group honest agent rows into configurations: {key: [rows]}.
 
-    A row must be on the honest environment, an agent (not a baseline), say "slice": "honest"
-    in other_metrics (the market launcher writes it), have the headline cost and, when
-    ``hashes`` is given ({"prices_sha256": ..., "risk_free_quotes_sha256": ...}), the frozen
-    data. Rows from the break-it experiment, re-scoring variants (cost sweep, one-day delay,
-    Stooq, long/short) or the {0, 1/2, 1} side check ("half": true) must use another slice,
-    cost or flag, and so stay out.
+    A row belongs to the search family when it is on the honest environment, is an agent (not a
+    baseline) and says "slice": "honest" in other_metrics (the market launcher writes it; the
+    run-log checker refuses it on rows that carry a break-it cell, a re-scoring variant or the
+    {0, 1/2, 1} side check). Cost and data are part of the key, not filters: a run at another
+    cost or on other data is a separate trial and still counts in M.
     """
     family = {}
     for r in rows:
         if r["environment"] != HONEST_ENVIRONMENT or r["algorithm"] in BASELINES:
             continue
         o = r["_other"]
-        if o.get("slice") != "honest" or o.get("half") or not _matches(r, cost_bps, hashes):
+        if o.get("slice") != "honest" or o.get("half"):
             continue
         key = (r["config"], r["algorithm"], o.get("code_version"), *(o.get(s) for s in SETTINGS))
         family.setdefault(key, []).append(r)
@@ -88,18 +82,24 @@ def config_names(keys):
     out = {}
     for k in keys:
         clash = sum(1 for v in short.values() if v == short[k]) > 1
-        out[k] = short[k] + (" [" + ", ".join(f"{s}={v}" for s, v in zip(SETTINGS, k[3:])) + "]" if clash else "")
+        extra = ", ".join(f"{s}={str(v)[:8]}" for s, v in zip(SETTINGS, k[3:]))
+        out[k] = short[k] + (f" [{extra}]" if clash else "")
     return out
 
 
-def baseline_row(rows, name, *, cost_bps=2, hashes=None):
-    """The latest completed honest row of a baseline at the headline cost and on the frozen data."""
+def baseline_row(rows, name, *, cost_bps=2, hashes=None, notes=None):
+    """The latest completed honest row of a baseline at ``cost_bps`` and, if given, on the data
+    ``hashes``. When several qualify, the choice is added to ``notes`` (a list) if one is given."""
     found = [r for r in rows if r["environment"] == HONEST_ENVIRONMENT and r["algorithm"] == name
              and r["status"] == "completed" and r["_other"].get("slice") == "honest"
-             and _matches(r, cost_bps, hashes)]
+             and r["_other"].get("cost_bps") == cost_bps
+             and all(r["_other"].get(k) == v for k, v in (hashes or {}).items())]
     if not found:
-        raise ValueError(f"no completed honest {name} row at {cost_bps} bps on the frozen data")
-    return max(found, key=lambda r: r["run_id"])
+        raise ValueError(f"no completed honest {name} row at {cost_bps} bps on these data")
+    chosen = max(found, key=lambda r: r["run_id"])
+    if len(found) > 1 and notes is not None:
+        notes.append(f"{len(found)} {name} rows qualify; using the latest, {chosen['run_id']}")
+    return chosen
 
 
 def _sleeves(table):
@@ -111,18 +111,24 @@ def classify(runs, dates, root=REPO_ROOT, seeds=PLANNED_SEEDS):
 
     Returns (status, seed_rows, notes):
       - "buggy": some row is marked buggy. Counts in M, out of V[SR] and rho, never the headline.
-      - "partial": some planned seed has no completed row covering every test day. Counts in M,
-        out of V[SR] and rho, never the headline.
-      - "complete": every planned seed has exactly one completed row covering every test day.
-    A crashed or abandoned row for a seed that also has a complete row is a crash re-run with
-    the same seed, not a new trial, and is ignored. Two complete rows for one seed is an error.
+      - "partial": some planned seed has no row covering every test day. Counts in M, out of
+        V[SR] and rho, never the headline.
+      - "complete": every planned seed has a row covering every test day.
+    A completed or abandoned row that covers every test day is full: abandoned configurations
+    stay in V[SR] and rho, because dropping them is the selection bias the DSR measures
+    (protocol, Rule for counting trials). Only partial runs are left out. A crashed row for a
+    seed that also has a full row is a re-run with the same seed, not a new trial. If a seed has
+    several full rows, the completed one is used; two completed ones is an error.
     """
     notes = []
     if any(r["status"] == "buggy" for r in runs):
         return "buggy", {}, ["has a row marked buggy"]
     full = {}
-    for r in runs:
-        if r["status"] != "completed":
+    for r in sorted(runs, key=lambda r: r["status"] != "completed"):  # completed rows first
+        if r["status"] not in FULL_STATUSES:
+            continue
+        if not r.get("returns_path"):
+            notes.append(f"{r['run_id']} ({r['status']}): no saved returns (partial)")
             continue
         t = read_daily(r["returns_path"], root)
         if not t.index.equals(dates):
@@ -130,12 +136,16 @@ def classify(runs, dates, root=REPO_ROOT, seeds=PLANNED_SEEDS):
             continue
         seed = int(r["seed"])
         if seed in full:
-            raise ValueError(f"seed {seed} has two complete rows: {full[seed]['run_id']} and {r['run_id']}")
+            if r["status"] == "completed":
+                raise ValueError(f"seed {seed} has two completed rows: {full[seed]['run_id']} and {r['run_id']}")
+            notes.append(f"{r['run_id']} (abandoned): seed {seed} also has a completed row, which is used")
+            continue
         full[seed] = r
-    others = [r for r in runs if r["status"] != "completed"]
-    for r in others:
-        if int(r["seed"]) in full:
-            notes.append(f"{r['run_id']} ({r['status']}): seed re-run and completed, not a new trial")
+        if r["status"] == "abandoned":
+            notes.append(f"{r['run_id']}: abandoned but scored on every test day, so it enters V[SR] and rho")
+    for r in runs:
+        if r["status"] not in FULL_STATUSES and r["status"] != "buggy" and int(r["seed"]) in full:
+            notes.append(f"{r['run_id']} ({r['status']}): seed re-run in full, not a new trial")
     missing = [s for s in seeds if s not in full]
     extra = sorted(set(full) - set(seeds))
     if extra:
@@ -240,26 +250,36 @@ def hypothetical(sharpe, n_obs, skew, kurt, trials=(10, 50, 100)):
             for n in trials}
 
 
-def evaluate(rows, root=REPO_ROOT, *, cost_bps=2, hashes=None, extra_trials=0, seeds=PLANNED_SEEDS):
+def evaluate(rows, root=REPO_ROOT, *, extra_trials=0, seeds=PLANNED_SEEDS):
     """Everything the DSR script reports, as one dict.
 
     ``extra_trials`` adds post-freeze changes that produced no runs to M (protocol, Changes
     after the freeze): they have no series, so they stay out of V[SR] and rho.
     """
-    family = search_family(rows, cost_bps=cost_bps, hashes=hashes)
+    family = search_family(rows)
     if not family:
         raise ValueError("the run log has no honest search-family runs")
-    bh_row = baseline_row(rows, "buy_hold", cost_bps=cost_bps, hashes=hashes)
-    dates = read_daily(bh_row["returns_path"], root).index
     names = config_names(list(family))
+    benchmark_notes, benchmarks = [], {}
     m = len(family) + int(extra_trials)
 
     configs, excess, alpha, left_out = {}, {}, {}, {}
     for key in sorted(family, key=lambda k: names[k]):
         name, runs = names[key], family[key]
+        settings = dict(zip(SETTINGS, key[3:]))
+        hashes = {h: settings[h] for h in ("prices_sha256", "risk_free_quotes_sha256")}
+        info = {"config": key[0], "algorithm": key[1], "code_version": key[2], **settings, "rows": len(runs)}
+        try:
+            bh_row = baseline_row(rows, "buy_hold", cost_bps=settings["cost_bps"], hashes=hashes,
+                                  notes=benchmark_notes)
+        except ValueError as error:
+            info.update(status="no_benchmark", notes=[str(error)])
+            left_out[name] = configs[name] = info
+            continue
+        benchmarks[name] = bh_row["run_id"]
+        dates = read_daily(bh_row["returns_path"], root).index
         status, seed_rows, notes = classify(runs, dates, root, seeds)
-        info = {"config": key[0], "algorithm": key[1], "code_version": key[2],
-                **dict(zip(SETTINGS, key[3:])), "rows": len(runs), "status": status, "notes": notes}
+        info.update(status=status, notes=notes)
         if status != "complete":
             left_out[name] = info  # counts in M; out of V[SR] and rho; never the headline
             configs[name] = info
@@ -274,16 +294,17 @@ def evaluate(rows, root=REPO_ROOT, *, cost_bps=2, hashes=None, extra_trials=0, s
     head = max(alpha, key=lambda k: dsr.sharpe_for_spread(alpha[k].to_numpy()))
     main = deflate(alpha, head, m, series_kind="alpha over buy and hold (main claim)")
     secondary = deflate(excess, head, m, series_kind="excess return over cash (secondary)")
-    per_config = {
-        name: {"N_hat": deflate(alpha, name, m, series_kind="alpha")["DSR_at_N_hat"],
-               "M": deflate(alpha, name, m, series_kind="alpha")["DSR_at_M"]}
-        for name in alpha
-    }
+    per_config = {}
+    for name in alpha:
+        d = deflate(alpha, name, m, series_kind="alpha")
+        per_config[name] = {"N_hat": d["DSR_at_N_hat"], "M": d["DSR_at_M"]}
     return {
         "M": m,
         "extra_trials_without_runs": int(extra_trials),
         "left_out_of_spread_and_rho": left_out,
-        "buy_hold_run": bh_row["run_id"],
+        "buy_hold_run": benchmarks.get(head),
+        "buy_hold_runs": benchmarks,
+        "benchmark_notes": sorted(set(benchmark_notes)),
         "configs": configs,
         "headline": head,
         "main_claim": main,
@@ -295,6 +316,7 @@ def evaluate(rows, root=REPO_ROOT, *, cost_bps=2, hashes=None, extra_trials=0, s
             "skewness_kurtosis": "scipy bias=False; kurtosis not excess (fisher=False)",
             "correlation": "Pearson, each pair on the dates it shares; negative set to 0",
             "secondary_headline": "the headline agent (chosen on alpha)",
+            "abandoned_runs": "scored on every test day: in V[SR] and rho; partial: left out (counted in M)",
         },
     }
 
