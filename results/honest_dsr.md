@@ -61,3 +61,4 @@ This is never evidence of an edge (protocol, Reading the results): a positive ex
 - skewness kurtosis: scipy bias=False; kurtosis not excess (fisher=False)
 - correlation: Pearson, each pair on the dates it shares; negative set to 0
 - secondary headline: the headline agent (chosen on alpha)
+- abandoned runs: scored on every test day: in V[SR] and rho; partial: left out (counted in M)

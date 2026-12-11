@@ -3,6 +3,11 @@
   "extra_trials_without_runs": 0,
   "left_out_of_spread_and_rho": {},
   "buy_hold_run": "20261210T133600488784Z_honest_buy_hold_s0",
+  "buy_hold_runs": {
+    "DQN (code_version 1)": "20261210T133600488784Z_honest_buy_hold_s0",
+    "PPO (code_version 1)": "20261210T133600488784Z_honest_buy_hold_s0"
+  },
+  "benchmark_notes": [],
   "configs": {
     "DQN (code_version 1)": {
       "config": "3. Honest Evaluation/config_market_training.json",
@@ -11,6 +16,9 @@
       "budget": 100000,
       "reward_scale": 100,
       "k": 20,
+      "cost_bps": 2,
+      "prices_sha256": "0549ef9b35961437376080e4b3c050c6f46f239d1472ed77321377376292c58e",
+      "risk_free_quotes_sha256": "e00fb130d92d2875edae1a47f452525eed9b770fde2a841b7f1464d65a7bd4fd",
       "rows": 10,
       "status": "complete",
       "notes": [],
@@ -59,6 +67,9 @@
       "budget": 100000,
       "reward_scale": 100,
       "k": 20,
+      "cost_bps": 2,
+      "prices_sha256": "0549ef9b35961437376080e4b3c050c6f46f239d1472ed77321377376292c58e",
+      "risk_free_quotes_sha256": "e00fb130d92d2875edae1a47f452525eed9b770fde2a841b7f1464d65a7bd4fd",
       "rows": 10,
       "status": "complete",
       "notes": [],
@@ -178,7 +189,8 @@
     "variance_across_configs": "sample variance (ddof=1), floored at 1/(T-1)",
     "skewness_kurtosis": "scipy bias=False; kurtosis not excess (fisher=False)",
     "correlation": "Pearson, each pair on the dates it shares; negative set to 0",
-    "secondary_headline": "the headline agent (chosen on alpha)"
+    "secondary_headline": "the headline agent (chosen on alpha)",
+    "abandoned_runs": "scored on every test day: in V[SR] and rho; partial: left out (counted in M)"
   },
   "extra_trials_list": []
 }
