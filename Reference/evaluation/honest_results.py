@@ -48,14 +48,17 @@ def read_daily(path, root=REPO_ROOT):
 def search_family(rows):
     """Group honest agent rows into configurations: {key: [rows]}.
 
-    Honest environment only, baselines and development rows excluded. The {0, 1/2, 1} side
-    check (other_metrics "half": true) is not in the search family and is left out.
+    Honest environment only, baselines and development rows excluded. A row must say
+    "slice": "honest" in other_metrics (the market launcher writes it), so rows logged later
+    by the break-it experiment or by re-scoring variants (cost sweep, one-day delay, Stooq)
+    stay out unless they claim to be honest runs: give those a different slice. The
+    {0, 1/2, 1} side check (other_metrics "half": true) is not in the search family either.
     """
     family = {}
     for r in rows:
         if r["environment"] != HONEST_ENVIRONMENT or r["algorithm"] in BASELINES:
             continue
-        if r["_other"].get("slice", "honest") != "honest" or r["_other"].get("half"):
+        if r["_other"].get("slice") != "honest" or r["_other"].get("half"):
             continue
         key = (r["config"], r["algorithm"], r["_other"].get("code_version"))
         family.setdefault(key, []).append(r)

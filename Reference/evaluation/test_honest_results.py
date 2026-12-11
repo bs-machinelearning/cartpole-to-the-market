@@ -50,7 +50,9 @@ def world(tmp_path):
 def test_the_search_family_leaves_out_baselines_development_and_the_side_check(world):
     tmp, rows, rng, days = world
     rows += [row("dev", "PPO", 0, "x", env="TradingEnv-v0-dev", slice="development"),
-             row("half", "PPO", 0, "x", half=True)]
+             row("half", "PPO", 0, "x", half=True),
+             row("cell", "PPO", 0, "x", slice="break_it"),
+             {**row("noslice", "PPO", 0, "x"), "_other": {"code_version": 1}}]
     family = hr.search_family(rows)
     assert sorted(k[1] for k in family) == ["DQN", "PPO"]
     assert all(len(v) == 3 for v in family.values())
