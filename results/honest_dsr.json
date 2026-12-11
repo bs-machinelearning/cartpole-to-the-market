@@ -1,0 +1,164 @@
+{
+  "M": 2,
+  "left_out_of_spread_and_rho": {},
+  "buy_hold_run": "20261210T133600488784Z_honest_buy_hold_s0",
+  "configs": {
+    "DQN (code_version 1)": {
+      "config": "3. Honest Evaluation/config_market_training.json",
+      "algorithm": "DQN",
+      "code_version": 1,
+      "rows": 10,
+      "statuses": [
+        "completed"
+      ],
+      "n_days": 4152,
+      "sharpe_daily": 0.01336569205827198,
+      "sharpe_annualised_display": 0.21217378371875206,
+      "annual_return": 0.02355731452129306,
+      "annual_volatility": 0.05544877963903835,
+      "max_drawdown": 0.15612844271116721,
+      "skewness": -0.21862216151483102,
+      "kurtosis": 7.036737130471845,
+      "lag1_autocorrelation": -0.008052078177955935,
+      "sharpe_ci95_low": -0.017103692101921895,
+      "sharpe_ci95_high": 0.04383507621846586,
+      "turnover": 120.0550578034682,
+      "exposure": 0.5324000481695569,
+      "annual_costs": 0.024011011560693647,
+      "alpha_daily": -9.262689498882024e-05,
+      "beta": 0.5198921100416344,
+      "alpha_sharpe_daily": -0.05658880182139295,
+      "alpha_method": "per_sleeve",
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "n_sleeves": 40,
+      "alpha_skewness": 0.22605462345452354,
+      "alpha_kurtosis": 10.235448861734895,
+      "alpha_sharpe_ci95_low": -0.08731517947576262,
+      "alpha_sharpe_ci95_high": -0.025862424167023276,
+      "alpha_annual_display": -0.0233419775371827
+    },
+    "PPO (code_version 1)": {
+      "config": "3. Honest Evaluation/config_market_training.json",
+      "algorithm": "PPO",
+      "code_version": 1,
+      "rows": 10,
+      "statuses": [
+        "completed"
+      ],
+      "n_days": 4152,
+      "sharpe_daily": 0.026341268227006515,
+      "sharpe_annualised_display": 0.41815466968023923,
+      "annual_return": 0.03719799913646038,
+      "annual_volatility": 0.06051106152894031,
+      "max_drawdown": 0.1828919975041975,
+      "skewness": -0.08123784008200058,
+      "kurtosis": 7.896405379112937,
+      "lag1_autocorrelation": -0.012185678929471906,
+      "sharpe_ci95_low": -0.00413031113022326,
+      "sharpe_ci95_high": 0.05681284758423629,
+      "turnover": 108.11206647398845,
+      "exposure": 0.5644990366088632,
+      "annual_costs": 0.021622413294797686,
+      "alpha_daily": -5.496466364611774e-05,
+      "beta": 0.5617792282609718,
+      "alpha_sharpe_daily": -0.027635344568537095,
+      "alpha_method": "per_sleeve",
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "n_sleeves": 40,
+      "alpha_skewness": 0.40735903878590773,
+      "alpha_kurtosis": 8.78537707346307,
+      "alpha_sharpe_ci95_low": -0.05824944862328371,
+      "alpha_sharpe_ci95_high": 0.002978759486209518,
+      "alpha_annual_display": -0.01385109523882167
+    }
+  },
+  "headline": "PPO (code_version 1)",
+  "main_claim": {
+    "series": "alpha over buy and hold (main claim)",
+    "headline": "PPO (code_version 1)",
+    "sharpe_daily": -0.027635344568537095,
+    "n_obs": 4152,
+    "skewness": 0.40735903878590773,
+    "kurtosis": 8.78537707346307,
+    "M": 2,
+    "rho": 0.30278270174363303,
+    "rho_configs": [
+      "DQN (code_version 1)",
+      "PPO (code_version 1)"
+    ],
+    "N_hat": 1.697217298256367,
+    "variance_across_configs": 0.00041915134344647556,
+    "variance_floor": 0.0002409058058299205,
+    "variance_used": 0.00041915134344647556,
+    "floor_used": false,
+    "SR0_at_N_hat": 0.007303679964017011,
+    "DSR_at_N_hat": 0.012647996786415502,
+    "SR0_at_M": 0.010641047818350246,
+    "DSR_at_M": 0.007132581953746377,
+    "passes": false
+  },
+  "secondary": {
+    "series": "excess return over cash (secondary)",
+    "headline": "PPO (code_version 1)",
+    "sharpe_daily": 0.026341268227006515,
+    "n_obs": 4152,
+    "skewness": -0.08123784008200058,
+    "kurtosis": 7.896405379112937,
+    "M": 2,
+    "rho": 0.8268857490370194,
+    "rho_configs": [
+      "DQN (code_version 1)",
+      "PPO (code_version 1)"
+    ],
+    "N_hat": 1.1731142509629806,
+    "variance_across_configs": 8.418278845531581e-05,
+    "variance_floor": 0.0002409058058299205,
+    "variance_used": 0.0002409058058299205,
+    "floor_used": true,
+    "SR0_at_N_hat": 0.0,
+    "DSR_at_N_hat": 0.9548956681169012,
+    "SR0_at_M": 0.008067195781286458,
+    "DSR_at_M": 0.8800841439285095,
+    "passes": true
+  },
+  "dsr_alpha_by_config": {
+    "DQN (code_version 1)": 2.2952618518243523e-05,
+    "PPO (code_version 1)": 0.012647996786415502
+  },
+  "hypothetical_N": {
+    "10": {
+      "SR0": 0.024439561639177043,
+      "DSR": 0.0004281580791958644
+    },
+    "50": {
+      "SR0": 0.035330820383554035,
+      "DSR": 2.7747017986093704e-05
+    },
+    "100": {
+      "SR0": 0.03927784333301018,
+      "DSR": 9.182708212169674e-06
+    }
+  }
+}
