@@ -1,0 +1,56 @@
+{
+  "code_version": 1,
+  "data": {
+    "prices": "results/data_revision/20261119T203414986964Z/proposed_primary_adjusted_closes.csv",
+    "prices_sha256": "0549ef9b35961437376080e4b3c050c6f46f239d1472ed77321377376292c58e",
+    "risk_free_quotes": "results/data_revision/20261119T203414986964Z/risk_free_quotes.csv",
+    "risk_free_quotes_sha256": "e00fb130d92d2875edae1a47f452525eed9b770fde2a841b7f1464d65a7bd4fd"
+  },
+  "budget": 100000,
+  "reward_scale": 100,
+  "k": 20,
+  "cost_bps": 2,
+  "device": "cpu",
+  "torch_threads": 1,
+  "algorithms": {
+    "PPO": {
+      "n_steps": 4096,
+      "batch_size": 64,
+      "learning_rate": 0.0003,
+      "clip_range": 0.2,
+      "gae_lambda": 0.94,
+      "gamma": 0.99,
+      "n_epochs": 4,
+      "ent_coef": 0.0
+    },
+    "DQN": {
+      "learning_rate": 0.00063,
+      "batch_size": 128,
+      "buffer_size": 50000,
+      "learning_starts": 0,
+      "gamma": 0.99,
+      "target_update_interval": 250,
+      "train_freq": 4,
+      "gradient_steps": -1,
+      "exploration_fraction": 0.12,
+      "exploration_final_eps": 0.1,
+      "policy_kwargs": {
+        "net_arch": [
+          256,
+          256
+        ]
+      }
+    }
+  },
+  "break_it": {
+    "cell": "RP",
+    "random_split": true,
+    "zero_cost": false,
+    "peek": true,
+    "random_split_rules": {
+      "chunks": 12,
+      "chunk_sessions": 63
+    },
+    "reuse_honest_runs": false
+  }
+}
