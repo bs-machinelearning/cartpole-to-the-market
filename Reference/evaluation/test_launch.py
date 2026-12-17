@@ -9,7 +9,8 @@ import pandas as pd
 import pytest
 
 from Reference.evaluation import launch
-from Reference.evaluation.check_run_log import COLUMNS, REPO_ROOT
+from Reference.evaluation.check_run_log import COLUMNS, REPO_ROOT, check_row
+from Reference.evaluation.honest_results import search_family
 
 LAUNCHER = REPO_ROOT / "3. Honest Evaluation" / "run_market_training.py"
 
@@ -102,8 +103,8 @@ def launcher(tmp_path, monkeypatch):
 
     monkeypatch.setattr(module, "run_sleeve", fake_fit)
 
-    def run(*seeds):
-        monkeypatch.setattr(sys, "argv", ["x", "--owner", "Test", "--development", "--algorithm", "PPO",
+    def run(*seeds, mode=("--development",)):
+        monkeypatch.setattr(sys, "argv", ["x", "--owner", "Test", *mode, "--algorithm", "PPO",
                                           "--parallel-fits", "2", "--seeds", *map(str, seeds)])
         module.main()
 
@@ -111,7 +112,7 @@ def launcher(tmp_path, monkeypatch):
         with open(log, newline="", encoding="utf-8") as f:
             return [(int(r["seed"]), r["algorithm"]) for r in csv.DictReader(f)]
 
-    return types.SimpleNamespace(run=run, logged=logged, failing=failing)
+    return types.SimpleNamespace(run=run, logged=logged, failing=failing, log=log)
 
 
 def test_a_failed_fit_does_not_stop_the_others_and_a_rerun_only_does_what_is_missing(launcher, capsys):
@@ -131,3 +132,29 @@ def test_a_failed_fit_does_not_stop_the_others_and_a_rerun_only_does_what_is_mis
     launcher.run(0, 1, 2)
     assert "Nothing to run" in capsys.readouterr().out
     assert len(launcher.logged()) == 3
+
+
+def test_break_it_cell_is_logged_and_excluded_from_honest_dsr(launcher):
+    launcher.run(0, mode=())
+    launcher.run(0, mode=("--cell", "C"))
+    launcher.run(0, mode=("--cell", "C"))
+
+    with launcher.log.open(newline="", encoding="utf-8") as f:
+        honest, broken = csv.DictReader(f)
+    honest["_other"] = json.loads(honest["other_metrics"])
+    broken["_other"] = json.loads(broken["other_metrics"])
+
+    assert check_row(broken)[0] == []
+    assert broken["_other"]["slice"] == "break_it"
+    assert broken["_other"]["cell"] == "C"
+    assert broken["_other"]["cost_bps"] == 0
+    assert broken["config"] == "4. Break It/configs/config_break_it_C.json"
+    assert list(search_family([honest, broken]).values()) == [[honest]]
+
+
+@pytest.mark.parametrize("cell", ["P", "R", "RCP"])
+def test_cells_that_require_unimplemented_harness_switches_do_not_log(launcher, cell):
+    with pytest.raises(SystemExit) as stop:
+        launcher.run(0, mode=("--cell", cell))
+    assert stop.value.code == 2
+    assert launcher.logged() == []

@@ -12,8 +12,8 @@ from pathlib import Path
 from Reference.evaluation.check_run_log import DEFAULT_LOG
 
 
-def logged_fits(environment, code_version, log_path=DEFAULT_LOG):
-    """(seed, algorithm) pairs the run log already holds as completed for this environment and code_version.
+def logged_fits(environment, code_version, log_path=DEFAULT_LOG, *, cell=None):
+    """Completed (seed, algorithm) pairs for this environment, code version and cell.
 
     Only "completed" rows count. A row later marked "buggy" or "crashed" is not a finished
     fit, so the launcher runs it again. Rows from an older code_version (or with none) are
@@ -32,8 +32,11 @@ def logged_fits(environment, code_version, log_path=DEFAULT_LOG):
                 seed = int(row["seed"])
             except (ValueError, TypeError):
                 continue
-            if other.get("code_version") == code_version:
-                done.add((seed, row["algorithm"]))
+            if not isinstance(other, dict) or other.get("code_version") != code_version:
+                continue
+            if other.get("cell") != cell or (other.get("slice") == "break_it") != (cell is not None):
+                continue
+            done.add((seed, row["algorithm"]))
     return done
 
 
