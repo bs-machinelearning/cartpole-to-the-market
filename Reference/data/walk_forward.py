@@ -1,8 +1,92 @@
 import math
-
+import gymnasium as gym
+import random
 import pandas as pd
+def _draw_random_split_chunks(returns_index, test_days, rules, k, rng):
+    dates = pd.DatetimeIndex(returns_index).normalize()
+    test_indices = dates.get_indexer(pd.DatetimeIndex(test_days).normalize())
 
+    if len(test_indices) == 0 or (test_indices < 0).any():
+        raise ValueError("Test days must exist in the returns index")
 
+    chunks = int(rules["chunks"])
+    chunk_sessions = int(rules["chunk_sessions"])
+    if chunks < 1 or chunk_sessions < 1 or k < 0:
+        raise ValueError("Chunk count and size must be positive")
+
+    n = len(dates)
+    test_block = (int(test_indices.min()), int(test_indices.max()) + 1)
+    selected = []
+
+    def remaining_capacity(blocked):
+        cursor = k
+        capacity = 0
+
+        for left, right in sorted(blocked):
+            left = max(left, k)
+            right = min(right, n)
+
+            if right <= cursor:
+                continue
+            if left > cursor:
+                capacity += (left - cursor) // chunk_sessions
+            cursor = max(cursor, right)
+
+        if cursor < n:
+            capacity += (n - cursor) // chunk_sessions
+
+        return capacity
+
+    for draw in range(chunks):
+        available = []
+        blocked = [test_block, *selected]
+
+        for start in range(k, n - chunk_sessions + 1):
+            end = start + chunk_sessions
+            overlaps = any(
+                start < right and end > left
+                for left, right in blocked
+            )
+            if overlaps:
+                continue
+
+            if remaining_capacity([*blocked, (start, end)]) >= chunks - draw - 1:
+                available.append((start, end))
+
+        if not available:
+            raise ValueError("Not enough non-overlapping chunks for random split")
+
+        selected.append(rng.choice(available))
+
+    return [
+        dates[start:end].tolist()
+        for start, end in sorted(selected)
+    ]
+class _ChunkCycleEnv(gym.Env):
+    def __init__(self, envs):
+        if not envs:
+            raise ValueError("At least one chunk environment is required")
+
+        self.envs = envs
+        self.next_env = 0
+        self.active_env = None
+        self.action_space = envs[0].action_space
+        self.observation_space = envs[0].observation_space
+
+    def reset(self, *, seed=None, options=None):
+        super().reset(seed=seed)
+        self.active_env = self.envs[self.next_env]
+        self.next_env = (self.next_env + 1) % len(self.envs)
+        return self.active_env.reset(seed=seed, options={"position": 0})
+
+    def step(self, action):
+        if self.active_env is None:
+            raise RuntimeError("Call reset() before step()")
+        return self.active_env.step(action)
+
+    def close(self):
+        for env in self.envs:
+            env.close()
 def build_walk_forward_windows(
     sessions,
     *,
@@ -64,7 +148,7 @@ def join_test_windows(window_results):
 
 
 def train_and_test_window(
-    window, config, log_returns, *, train_agent, start_position=0
+    window, config, log_returns, *, train_agent, start_position=0, rng=None
 ):
     """Train on one window and return its daily test records."""
     from Reference.envs import TradingEnv, run_policy
@@ -101,10 +185,25 @@ def train_and_test_window(
             cost_bps=config["cost_bps"],
             days=list(range(k, len(batch))),
             dates=batch.index.tolist(),
-            peek=False,
+            peek=config.get("break_it", {}).get("peek", config.get("peek", False)), 
         )
 
-    train_env = make_env(train_days)
+    break_it = config.get("break_it", {})
+    random_split = break_it.get("random_split", config.get("random_split", False))
+
+    if random_split:
+        rules = break_it.get(
+            "random_split_rules",
+            config.get("random_split_rules", {}),
+        )
+        if rng is None:
+            rng = random.Random(int(config["seed"]))
+        chunks = _draw_random_split_chunks(
+            returns.index, test_days, rules, k, rng
+        )
+        train_env = _ChunkCycleEnv([make_env(days) for days in chunks])
+    else:
+        train_env = make_env(train_days)
     try:
         model = train_agent(train_env, config)
     finally:
@@ -181,6 +280,8 @@ def run_walk_forward(windows, config, log_returns, *, output_path=None):
 
     position = 0
     results = []
+    rng = random.Random(int(config.get("seed", 0)))
+    
     for window in windows:
         result = train_and_test_window(
             window,
@@ -188,6 +289,7 @@ def run_walk_forward(windows, config, log_returns, *, output_path=None):
             log_returns,
             train_agent=train_market_agent,
             start_position=position,
+            rng=rng,
         )
         results.append(result)
         position = int(result["position"].iloc[-1])
