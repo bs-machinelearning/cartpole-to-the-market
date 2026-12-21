@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pandas as pd
 import pytest
 
+from Reference.experiments.break_it import load_cell_config
 from Reference.evaluation import launch
 from Reference.evaluation.check_run_log import COLUMNS, REPO_ROOT, check_row
 from Reference.evaluation.honest_results import search_family
@@ -93,8 +94,10 @@ def launcher(tmp_path, monkeypatch):
                         lambda max_workers, mp_context, initializer, initargs: ThreadPoolExecutor(max_workers))
 
     failing = set()
+    fits = {}
 
     def fake_fit(etf, windows, fit_config, returns, run_name):
+        fits[etf] = fit_config
         if (fit_config["seed"], etf) in failing:
             raise RuntimeError(f"fit blew up on {etf}")
         days = pd.DatetimeIndex([d for w in windows for d in w["test_days"]])
@@ -112,7 +115,7 @@ def launcher(tmp_path, monkeypatch):
         with open(log, newline="", encoding="utf-8") as f:
             return [(int(r["seed"]), r["algorithm"]) for r in csv.DictReader(f)]
 
-    return types.SimpleNamespace(run=run, logged=logged, failing=failing, log=log)
+    return types.SimpleNamespace(run=run, logged=logged, failing=failing, log=log, fits=fits)
 
 
 def test_a_failed_fit_does_not_stop_the_others_and_a_rerun_only_does_what_is_missing(launcher, capsys):
@@ -153,8 +156,10 @@ def test_break_it_cell_is_logged_and_excluded_from_honest_dsr(launcher):
 
 
 @pytest.mark.parametrize("cell", ["P", "R", "RCP"])
-def test_cells_that_require_unimplemented_harness_switches_do_not_log(launcher, cell):
-    with pytest.raises(SystemExit) as stop:
-        launcher.run(0, mode=("--cell", cell))
-    assert stop.value.code == 2
-    assert launcher.logged() == []
+def test_cell_settings_reach_every_fit(launcher, cell):
+    expected = load_cell_config(cell)["break_it"]
+    launcher.run(0, mode=("--cell", cell))
+
+    assert set(launcher.fits) == {"SPY", "TLT", "GLD", "DBC"}
+    for fit_config in launcher.fits.values():
+        assert fit_config["break_it"] == expected

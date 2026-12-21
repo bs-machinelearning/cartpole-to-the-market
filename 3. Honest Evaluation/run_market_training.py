@@ -65,8 +65,6 @@ def main():
         config_path = cell_path(args.cell)
         config = load_cell_config(args.cell)
         switches = cell_switches(config)
-        if switches["random_split"] or switches["peek"]:
-            parser.error(f"cell {args.cell} requires random-split or peek support in walk_forward.py")
         run_name = f"break_it_{switches['cell']}"
         run_metadata = {"slice": "break_it", "cell": switches["cell"]}
     else:
@@ -154,6 +152,8 @@ def main():
                     "device": config["device"],
                 },
             }
+            if args.cell:
+                fit_config["break_it"] = config["break_it"]
             pending_histories[seed, algorithm] = {}
             for etf in ETFS:
                 future = executor.submit(
