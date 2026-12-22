@@ -1,4 +1,4 @@
-"""Run the frozen honest market experiment, or a development-only rehearsal."""
+"""Run the frozen market experiment, a break-it cell, or a development rehearsal."""
 
 import argparse
 import itertools
@@ -19,6 +19,7 @@ from Reference.data.walk_forward import build_walk_forward_windows, run_walk_for
 from Reference.evaluation import scoring  # noqa: E402
 from Reference.evaluation.launch import collect, logged_fits, print_failure  # noqa: E402
 from Reference.evaluation.market_config import DEFAULT_CONFIG, load_market_config, run_fingerprint  # noqa: E402
+from Reference.experiments.break_it import CELLS, cell_path, cell_switches, load_cell_config  # noqa: E402
 
 ETFS = ["SPY", "TLT", "GLD", "DBC"]
 RUN_LOG = scoring.DEFAULT_LOG
@@ -44,7 +45,10 @@ def main():
         help="Maximum number of simultaneous fits on this machine (default: %(default)s)",
     )
     parser.add_argument("--algorithm", choices=["PPO", "DQN"], help="Run one algorithm instead of both")
-    parser.add_argument("--development", action="store_true", help="Use only data before July 2009")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--development", action="store_true", help="Use only data before July 2009")
+    mode.add_argument("--cell", choices=[cell for cell in CELLS if cell != "honest"],
+                      help="Run a break-it cell using its frozen config")
     args = parser.parse_args()
     if any(not 0 <= seed < 2**32 for seed in args.seeds):
         parser.error("--seeds must be integers between 0 and 4294967295")
@@ -53,7 +57,18 @@ def main():
     if args.parallel_fits < 1:
         parser.error("--parallel-fits must be at least 1")
 
-    config = load_market_config()
+    config_path = DEFAULT_CONFIG
+    run_name = "dev" if args.development else "honest"
+    environment = "TradingEnv-v0-dev" if args.development else "TradingEnv-v0"
+    run_metadata = {"slice": "development" if args.development else "honest"}
+    if args.cell:
+        config_path = cell_path(args.cell)
+        config = load_cell_config(args.cell)
+        switches = cell_switches(config)
+        run_name = f"break_it_{switches['cell']}"
+        run_metadata = {"slice": "break_it", "cell": switches["cell"]}
+    else:
+        config = load_market_config()
     fingerprint = run_fingerprint(config)
     prices = pd.read_csv(
         REPO_ROOT / config["data"]["prices"], index_col="Date", parse_dates=True,
@@ -92,12 +107,10 @@ def main():
         "buy_hold", returns, windows, k=config["k"], cost_bps=config["cost_bps"],
         protocol_frozen=protocol_frozen,
     )
-    run_name = "dev" if args.development else "honest"
-    environment = "TradingEnv-v0-dev" if args.development else "TradingEnv-v0"
     notes = {
         **fingerprint,
         **window_settings,
-        "slice": "development" if args.development else "honest",
+        **run_metadata,
         "windows": len(windows),
         "k": config["k"],
         "cost_bps": config["cost_bps"],
@@ -107,7 +120,7 @@ def main():
 
     algorithms = [args.algorithm] if args.algorithm else list(config["algorithms"])
     # A restarted job skips the fits it already logged, so it never logs a seed twice.
-    already = logged_fits(environment, config["code_version"], RUN_LOG)
+    already = logged_fits(environment, config["code_version"], RUN_LOG, cell=args.cell)
     todo = [(seed, algorithm) for seed in args.seeds for algorithm in algorithms
             if (seed, algorithm) not in already]
     for seed, algorithm in sorted(set(itertools.product(args.seeds, algorithms)) & already):
@@ -139,6 +152,8 @@ def main():
                     "device": config["device"],
                 },
             }
+            if args.cell:
+                fit_config["break_it"] = config["break_it"]
             pending_histories[seed, algorithm] = {}
             for etf in ETFS:
                 future = executor.submit(
@@ -159,7 +174,7 @@ def main():
             rows, _ = scoring.log_runs(
                 {seed: {etf: histories[etf] for etf in ETFS}}, risk_free,
                 algorithm=algorithm, owner=args.owner,
-                config=DEFAULT_CONFIG.relative_to(REPO_ROOT).as_posix(), environment=environment,
+                config=config_path.relative_to(REPO_ROOT).as_posix(), environment=environment,
                 run_name=run_name, buy_hold=buy_hold, notes=notes, protocol_frozen=protocol_frozen,
                 log_path=RUN_LOG, returns_dir=RETURNS_DIR,
             )
