@@ -21,4 +21,26 @@ Seeds that beat buy and hold, and seeds with positive alpha:
 - PPO: 0 of 10 on the Sharpe ratio, 0 of 10 on return, 0 of 10 with positive alpha.
 - DQN: 0 of 10 on the Sharpe ratio, 0 of 10 on return, 0 of 10 with positive alpha.
 
+95% interval of the pooled daily Sharpe ratio, and lag-1 autocorrelation of the pooled daily returns:
+
+- PPO: [−0.0041, 0.0568], −0.012.
+- DQN: [−0.0171, 0.0438], −0.008.
+
+## Per ETF
+
+Each ETF's sleeves pooled across the 10 seeds. Shown, never selected: the headline is the portfolio of all four (protocol, Rule for counting trials).
+
+| ETF | Agent | Alpha per year | Alpha Sharpe (daily) [95% CI] | Return per year | Buy and hold per year | Exposure | Seeds with positive alpha |
+|---|---|---:|---:|---:|---:|---:|---:|
+| SPY | PPO | 0.95% | 0.0092 [−0.0208, 0.0393] | 10.80% | 14.99% | 62.6% | 9 of 10 |
+| SPY | DQN | −1.50% | −0.0175 [−0.0482, 0.0132] | 7.05% | 14.99% | 53.8% | 2 of 10 |
+| TLT | PPO | −2.89% | −0.0312 [−0.0617, −0.0008] | −0.87% | 2.46% | 54.5% | 0 of 10 |
+| TLT | DQN | −3.51% | −0.0463 [−0.0765, −0.0160] | −1.50% | 2.46% | 52.1% | 0 of 10 |
+| GLD | PPO | −3.23% | −0.0330 [−0.0634, −0.0027] | 2.58% | 9.33% | 56.4% | 0 of 10 |
+| GLD | DQN | −2.59% | −0.0336 [−0.0641, −0.0031] | 3.06% | 9.33% | 54.0% | 0 of 10 |
+| DBC | PPO | −0.36% | −0.0036 [−0.0340, 0.0268] | 0.93% | 0.95% | 52.3% | 4 of 10 |
+| DBC | DQN | −1.73% | −0.0199 [−0.0504, 0.0106] | −0.38% | 0.95% | 53.1% | 2 of 10 |
+
+## Notes
+
 The seed spread shows training variability, not sampling uncertainty. Averaging the seeds smooths out part of their individual swings, so the pooled volatility and drawdown can be lower than a typical seed's. n/a: alpha and beta are measured against buy and hold, and always flat has no Sharpe ratio (it earns exactly cash).

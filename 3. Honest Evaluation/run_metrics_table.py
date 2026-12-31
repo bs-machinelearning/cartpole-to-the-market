@@ -11,7 +11,8 @@ results/honest_metrics_table.json (every number, seed by seed).
 "Pooled" is the protocol's headline series: all ETF x seed sleeves with equal weights. Each
 seed is also scored alone, as its own equal-weight ETF portfolio; the table gives the median
 and the range over the 10 seeds. The seed spread shows training variability, not sampling
-uncertainty (protocol, Metrics).
+uncertainty (protocol, Metrics). Results per ETF are shown because the protocol asks for them;
+no ETF is ever picked.
 
 The script stops if a pooled number differs from results/honest_dsr.json or a seed's number
 differs from its run-log row.
@@ -61,6 +62,23 @@ def score_baseline(row):
     return metrics.summary(returns, rf, positions=positions, costs=costs)
 
 
+def score_etf(run_tables, buy_hold, etf):
+    """One ETF's sleeves pooled across seeds, against buy and hold on that ETF."""
+    rf = buy_hold["risk_free"].to_numpy(dtype=float)
+    held = buy_hold[f"{etf}_return"].to_numpy(dtype=float)
+    sleeves = [t[f"{etf}_return"].to_numpy(dtype=float) for t in run_tables]
+    returns = metrics.portfolio_returns(sleeves)
+    alpha = metrics.portfolio_alpha_series(sleeves, [held] * len(sleeves), rf)
+    low, high = metrics.sharpe_interval(alpha)
+    by_seed = [metrics.portfolio_alpha_series([s], [held], rf).mean() for s in sleeves]
+    return {"alpha_annual_display": float(alpha.mean() * metrics.TRADING_DAYS),
+            "alpha_sharpe_daily": metrics.sharpe_ratio(alpha),
+            "alpha_sharpe_ci95_low": low, "alpha_sharpe_ci95_high": high,
+            "annual_return": metrics.annual_return(returns), "buy_hold_annual_return": metrics.annual_return(held),
+            "exposure": float(np.mean([t[f"{etf}_position"].mean() for t in run_tables])),
+            "seeds_with_positive_alpha": int(sum(a > 0 for a in by_seed))}
+
+
 def check(label, ours, theirs, keys, atol):
     for k in keys:
         if not np.isclose(ours[k], theirs[k], rtol=0, atol=atol):
@@ -93,7 +111,15 @@ def evaluate():
         spread = {k: {"median": float(np.median([s[k] for s in seeds.values()])),
                       "min": min(s[k] for s in seeds.values()),
                       "max": max(s[k] for s in seeds.values())} for k in keys}
-        agents[name] = {"pooled": {k: float(pooled[k]) for k in keys}, "spread": spread, "seeds": seeds}
+        run_tables = [hr.read_daily(row["returns_path"]) for row in seed_rows.values()]
+        held = hr.read_daily(base["buy_hold"]["returns_path"])
+        per_etf = {e: score_etf(run_tables, held, e) for e in hr.ETFS}
+        mean_alpha = np.mean([x["alpha_annual_display"] for x in per_etf.values()])
+        if not np.isclose(mean_alpha, pooled["alpha_annual_display"], rtol=0, atol=1e-12):
+            raise ValueError(f"{name}: the ETF alphas do not average to the pooled alpha")
+        extra = {k: float(pooled[k]) for k in ("sharpe_ci95_low", "sharpe_ci95_high", "lag1_autocorrelation")}
+        agents[name] = {"pooled": {k: float(pooled[k]) for k in keys} | extra, "spread": spread, "seeds": seeds,
+                        "per_etf": per_etf}
         scored = {b: score_baseline(base[b]) for b in ("buy_hold", "flat")}
         if baselines and baselines != scored:
             raise ValueError("the configurations use different baselines: one table cannot show both")
@@ -129,7 +155,24 @@ def render(res):
         lines.append(f"- {short[n]}: {sum(x['sharpe_daily'] > bh['sharpe_daily'] for x in s)} of {len(s)} on the Sharpe ratio, "
                      f"{sum(x['annual_return'] > bh['annual_return'] for x in s)} of {len(s)} on return, "
                      f"{sum(x['alpha_annual_display'] > 0 for x in s)} of {len(s)} with positive alpha.")
-    lines += ["", "The seed spread shows training variability, not sampling uncertainty. Averaging the seeds smooths out "
+    lines += ["", "95% interval of the pooled daily Sharpe ratio, and lag-1 autocorrelation of the pooled daily returns:", ""]
+    for n in order:
+        p = agents[n]["pooled"]
+        lines.append(f"- {short[n]}: [{fmt('{:.4f}', p['sharpe_ci95_low'])}, {fmt('{:.4f}', p['sharpe_ci95_high'])}], "
+                     f"{fmt('{:.3f}', p['lag1_autocorrelation'])}.")
+    lines += ["", "## Per ETF", "",
+              "Each ETF's sleeves pooled across the 10 seeds. Shown, never selected: the headline is the portfolio of all four "
+              "(protocol, Rule for counting trials).", "",
+              "| ETF | Agent | Alpha per year | Alpha Sharpe (daily) [95% CI] | Return per year | Buy and hold per year | Exposure | "
+              "Seeds with positive alpha |", "|---|---|---:|---:|---:|---:|---:|---:|"]
+    for e in hr.ETFS:
+        for n in order:
+            x = agents[n]["per_etf"][e]
+            lines.append(f"| {e} | {short[n]} | {fmt('{:.2%}', x['alpha_annual_display'])} | {fmt('{:.4f}', x['alpha_sharpe_daily'])} "
+                         f"[{fmt('{:.4f}', x['alpha_sharpe_ci95_low'])}, {fmt('{:.4f}', x['alpha_sharpe_ci95_high'])}] | "
+                         f"{fmt('{:.2%}', x['annual_return'])} | {fmt('{:.2%}', x['buy_hold_annual_return'])} | "
+                         f"{fmt('{:.1%}', x['exposure'])} | {x['seeds_with_positive_alpha']} of {len(agents[n]['seeds'])} |")
+    lines += ["", "## Notes", "", "The seed spread shows training variability, not sampling uncertainty. Averaging the seeds smooths out "
               "part of their individual swings, so the pooled volatility and drawdown can be lower than a typical seed's. "
               "n/a: alpha and beta are measured against buy and hold, and always flat has no Sharpe ratio (it earns exactly cash).", ""]
     return "\n".join(lines)

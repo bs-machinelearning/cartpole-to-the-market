@@ -12,7 +12,10 @@
         "max_drawdown": 0.18289199750418872,
         "exposure": 0.5644990366088632,
         "turnover": 108.11206647398845,
-        "annual_costs": 0.021622413294797686
+        "annual_costs": 0.021622413294797686,
+        "sharpe_ci95_low": -0.0041303111302194995,
+        "sharpe_ci95_high": 0.05681284758424007,
+        "lag1_autocorrelation": -0.012185678929471918
       },
       "spread": {
         "sharpe_daily": {
@@ -202,6 +205,48 @@
           "turnover": 110.03757225433526,
           "annual_costs": 0.022007514450867054
         }
+      },
+      "per_etf": {
+        "SPY": {
+          "alpha_annual_display": 0.00951749726186448,
+          "alpha_sharpe_daily": 0.009247554337519729,
+          "alpha_sharpe_ci95_low": -0.020839775419485996,
+          "alpha_sharpe_ci95_high": 0.03933488409452546,
+          "annual_return": 0.10798588425170319,
+          "buy_hold_annual_return": 0.1498721705159316,
+          "exposure": 0.6256743737957612,
+          "seeds_with_positive_alpha": 9
+        },
+        "TLT": {
+          "alpha_annual_display": -0.028932687133973074,
+          "alpha_sharpe_daily": -0.03124718351273031,
+          "alpha_sharpe_ci95_low": -0.06168280748140651,
+          "alpha_sharpe_ci95_high": -0.0008115595440541107,
+          "annual_return": -0.008733473192396257,
+          "buy_hold_annual_return": 0.02456498932932294,
+          "exposure": 0.5452552986512524,
+          "seeds_with_positive_alpha": 0
+        },
+        "GLD": {
+          "alpha_annual_display": -0.03234834778595689,
+          "alpha_sharpe_daily": -0.033040352504729587,
+          "alpha_sharpe_ci95_low": -0.0633525150083464,
+          "alpha_sharpe_ci95_high": -0.002728190001112761,
+          "annual_return": 0.02582429887498594,
+          "buy_hold_annual_return": 0.09326511859974707,
+          "exposure": 0.5635838150289018,
+          "seeds_with_positive_alpha": 0
+        },
+        "DBC": {
+          "alpha_annual_display": -0.003640843297211462,
+          "alpha_sharpe_daily": -0.003606824907000294,
+          "alpha_sharpe_ci95_low": -0.03402183244829885,
+          "alpha_sharpe_ci95_high": 0.026808182634298267,
+          "annual_return": 0.009310457862513166,
+          "buy_hold_annual_return": 0.009521759209101699,
+          "exposure": 0.5234826589595375,
+          "seeds_with_positive_alpha": 4
+        }
       }
     },
     "DQN (code_version 1)": {
@@ -216,7 +261,10 @@
         "max_drawdown": 0.15612844271116044,
         "exposure": 0.5324000481695569,
         "turnover": 120.0550578034682,
-        "annual_costs": 0.024011011560693647
+        "annual_costs": 0.024011011560693647,
+        "sharpe_ci95_low": -0.017103692101917454,
+        "sharpe_ci95_high": 0.04383507621847034,
+        "lag1_autocorrelation": -0.008052078177956102
       },
       "spread": {
         "sharpe_daily": {
@@ -405,6 +453,48 @@
           "exposure": 0.5366088631984585,
           "turnover": 119.62716763005781,
           "annual_costs": 0.023925433526011564
+        }
+      },
+      "per_etf": {
+        "SPY": {
+          "alpha_annual_display": -0.015048798017256147,
+          "alpha_sharpe_daily": -0.017518157161260744,
+          "alpha_sharpe_ci95_low": -0.04822055554850313,
+          "alpha_sharpe_ci95_high": 0.013184241225981639,
+          "annual_return": 0.0704604020892643,
+          "buy_hold_annual_return": 0.1498721705159316,
+          "exposure": 0.5382225433526011,
+          "seeds_with_positive_alpha": 2
+        },
+        "TLT": {
+          "alpha_annual_display": -0.03511004300809808,
+          "alpha_sharpe_daily": -0.046277298450744304,
+          "alpha_sharpe_ci95_low": -0.07654154353078961,
+          "alpha_sharpe_ci95_high": -0.016013053370699002,
+          "annual_return": -0.014953141453447283,
+          "buy_hold_annual_return": 0.02456498932932294,
+          "exposure": 0.5208092485549132,
+          "seeds_with_positive_alpha": 0
+        },
+        "GLD": {
+          "alpha_annual_display": -0.025945694731881238,
+          "alpha_sharpe_daily": -0.033620008994858896,
+          "alpha_sharpe_ci95_low": -0.06410887358544717,
+          "alpha_sharpe_ci95_high": -0.0031311444042706124,
+          "annual_return": 0.030584416198465414,
+          "buy_hold_annual_return": 0.09326511859974707,
+          "exposure": 0.5397398843930634,
+          "seeds_with_positive_alpha": 0
+        },
+        "DBC": {
+          "alpha_annual_display": -0.01726337439148391,
+          "alpha_sharpe_daily": -0.0199194033331654,
+          "alpha_sharpe_ci95_low": -0.05040092142516715,
+          "alpha_sharpe_ci95_high": 0.010562114758836349,
+          "annual_return": -0.0038484939074412416,
+          "buy_hold_annual_return": 0.009521759209101699,
+          "exposure": 0.5308285163776494,
+          "seeds_with_positive_alpha": 2
         }
       }
     }
