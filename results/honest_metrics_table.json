@@ -1,0 +1,438 @@
+{
+  "agents": {
+    "PPO (code_version 1)": {
+      "pooled": {
+        "sharpe_daily": 0.026341268227010287,
+        "sharpe_annualised_display": 0.4181546696802991,
+        "alpha_sharpe_daily": -0.027635344568532207,
+        "alpha_annual_display": -0.013851095238819172,
+        "beta": 0.5617792282609718,
+        "annual_return": 0.03719799913646149,
+        "annual_volatility": 0.06051106152894012,
+        "max_drawdown": 0.18289199750418872,
+        "exposure": 0.5644990366088632,
+        "turnover": 108.11206647398845,
+        "annual_costs": 0.021622413294797686
+      },
+      "spread": {
+        "sharpe_daily": {
+          "median": 0.023264693543224982,
+          "min": 0.019024447185433876,
+          "max": 0.0350339337008506
+        },
+        "sharpe_annualised_display": {
+          "median": 0.3693155606610205,
+          "min": 0.30200373649884443,
+          "max": 0.5561464561246526
+        },
+        "alpha_sharpe_daily": {
+          "median": -0.023320945482987493,
+          "min": -0.029628259009297758,
+          "max": -0.004733628643081301
+        },
+        "alpha_annual_display": {
+          "median": -0.015119132501225865,
+          "min": -0.019042346137954046,
+          "max": -0.003144527227517831
+        },
+        "beta": {
+          "median": 0.5614237202779314,
+          "min": 0.5500953323724536,
+          "max": 0.5788332447576421
+        },
+        "annual_return": {
+          "median": 0.03616157651757557,
+          "min": 0.031189751195213944,
+          "max": 0.04894002142126008
+        },
+        "annual_volatility": {
+          "median": 0.06595754028710188,
+          "min": 0.06342543871245873,
+          "max": 0.06726715071521816
+        },
+        "max_drawdown": {
+          "median": 0.19021688856974756,
+          "min": 0.13768934623895723,
+          "max": 0.24975900436755227
+        },
+        "exposure": {
+          "median": 0.5644869942196532,
+          "min": 0.5528058766859345,
+          "max": 0.5746628131021194
+        },
+        "turnover": {
+          "median": 107.89812138728324,
+          "min": 105.54624277456648,
+          "max": 110.70520231213872
+        },
+        "annual_costs": {
+          "median": 0.02157962427745665,
+          "min": 0.0211092485549133,
+          "max": 0.02214104046242775
+        }
+      },
+      "seeds": {
+        "0": {
+          "sharpe_daily": 0.0350339337008506,
+          "sharpe_annualised_display": 0.5561464561246526,
+          "alpha_sharpe_daily": -0.004733628643081301,
+          "alpha_annual_display": -0.003144527227517831,
+          "beta": 0.5671639234254285,
+          "annual_return": 0.04894002142126008,
+          "annual_volatility": 0.06640701753286997,
+          "max_drawdown": 0.13768934623895723,
+          "exposure": 0.5673771676300579,
+          "turnover": 108.6264450867052,
+          "annual_costs": 0.02172528901734104
+        },
+        "1": {
+          "sharpe_daily": 0.02473322957027548,
+          "sharpe_annualised_display": 0.3926278473745071,
+          "alpha_sharpe_daily": -0.01857296741047434,
+          "alpha_annual_display": -0.012210257784355562,
+          "beta": 0.5520796572619813,
+          "annual_return": 0.0375248307740752,
+          "annual_volatility": 0.06615490123433747,
+          "max_drawdown": 0.20051503955273864,
+          "exposure": 0.5602721579961465,
+          "turnover": 109.03612716763006,
+          "annual_costs": 0.021807225433526013
+        },
+        "2": {
+          "sharpe_daily": 0.02609159018048542,
+          "sharpe_annualised_display": 0.4141911535666758,
+          "alpha_sharpe_daily": -0.017015448713789728,
+          "alpha_annual_display": -0.011146305376966023,
+          "beta": 0.5531286781402153,
+          "annual_return": 0.03854278416598067,
+          "annual_volatility": 0.06487861680179811,
+          "max_drawdown": 0.1717139108238369,
+          "exposure": 0.5617172447013487,
+          "turnover": 107.82225433526013,
+          "annual_costs": 0.021564450867052026
+        },
+        "3": {
+          "sharpe_daily": 0.02243226028669471,
+          "sharpe_annualised_display": 0.35610109238198806,
+          "alpha_sharpe_daily": -0.025211785710913537,
+          "alpha_annual_display": -0.016600779534320105,
+          "beta": 0.5788332447576421,
+          "annual_return": 0.035263450658755024,
+          "annual_volatility": 0.06697741970026751,
+          "max_drawdown": 0.20119140002508018,
+          "exposure": 0.5746628131021194,
+          "turnover": 105.54624277456648,
+          "annual_costs": 0.0211092485549133
+        },
+        "4": {
+          "sharpe_daily": 0.019024447185433876,
+          "sharpe_annualised_display": 0.30200373649884443,
+          "alpha_sharpe_daily": -0.029076779265224086,
+          "alpha_annual_display": -0.01890251514862987,
+          "beta": 0.5522710110983664,
+          "annual_return": 0.031189751195213944,
+          "annual_volatility": 0.06560782803322039,
+          "max_drawdown": 0.17991873758675647,
+          "exposure": 0.5641859344894027,
+          "turnover": 107.67052023121387,
+          "annual_costs": 0.02153410404624278
+        },
+        "5": {
+          "sharpe_daily": 0.023195298078386727,
+          "sharpe_annualised_display": 0.368213941808554,
+          "alpha_sharpe_daily": -0.023081051242911786,
+          "alpha_annual_display": -0.015057603820707158,
+          "beta": 0.5653058898619534,
+          "annual_return": 0.03597721532807041,
+          "annual_volatility": 0.06655896788278173,
+          "max_drawdown": 0.1656181846373378,
+          "exposure": 0.5672567437379576,
+          "turnover": 107.97398843930635,
+          "annual_costs": 0.021594797687861274
+        },
+        "6": {
+          "sharpe_daily": 0.01979315210896577,
+          "sharpe_annualised_display": 0.3142065488543823,
+          "alpha_sharpe_daily": -0.029628259009297758,
+          "alpha_annual_display": -0.019042346137954046,
+          "beta": 0.565636394411813,
+          "annual_return": 0.031942828584412775,
+          "annual_volatility": 0.06531327011642875,
+          "max_drawdown": 0.24975900436755227,
+          "exposure": 0.5623795761078998,
+          "turnover": 110.70520231213872,
+          "annual_costs": 0.02214104046242775
+        },
+        "7": {
+          "sharpe_daily": 0.023140088305522843,
+          "sharpe_annualised_display": 0.3673375138349248,
+          "alpha_sharpe_daily": -0.0235608397230632,
+          "alpha_annual_display": -0.015180661181744572,
+          "beta": 0.5575415506939094,
+          "annual_return": 0.035668223132024224,
+          "annual_volatility": 0.0657601793398663,
+          "max_drawdown": 0.1572036910504594,
+          "exposure": 0.5647880539499037,
+          "turnover": 106.21387283236993,
+          "annual_costs": 0.02124277456647399
+        },
+        "8": {
+          "sharpe_daily": 0.02333408900806324,
+          "sharpe_annualised_display": 0.370417179513487,
+          "alpha_sharpe_daily": -0.024114050721798796,
+          "alpha_annual_display": -0.015210294148671236,
+          "beta": 0.5757366005859553,
+          "annual_return": 0.03634593770708072,
+          "annual_volatility": 0.06726715071521816,
+          "max_drawdown": 0.24591065631027287,
+          "exposure": 0.5695447976878613,
+          "turnover": 107.48843930635837,
+          "annual_costs": 0.02149768786127168
+        },
+        "9": {
+          "sharpe_daily": 0.025299953636866285,
+          "sharpe_annualised_display": 0.401624313027674,
+          "alpha_sharpe_daily": -0.01910968816235911,
+          "alpha_annual_display": -0.012015662027325315,
+          "beta": 0.5500953323724536,
+          "annual_return": 0.03718716208796202,
+          "annual_volatility": 0.06342543871245873,
+          "max_drawdown": 0.2303109363279453,
+          "exposure": 0.5528058766859345,
+          "turnover": 110.03757225433526,
+          "annual_costs": 0.022007514450867054
+        }
+      }
+    },
+    "DQN (code_version 1)": {
+      "pooled": {
+        "sharpe_daily": 0.013365692058276441,
+        "sharpe_annualised_display": 0.2121737837188229,
+        "alpha_sharpe_daily": -0.05658880182138604,
+        "alpha_annual_display": -0.02334197753717977,
+        "beta": 0.5198921100416343,
+        "annual_return": 0.023557314521294392,
+        "annual_volatility": 0.05544877963903816,
+        "max_drawdown": 0.15612844271116044,
+        "exposure": 0.5324000481695569,
+        "turnover": 120.0550578034682,
+        "annual_costs": 0.024011011560693647
+      },
+      "spread": {
+        "sharpe_daily": {
+          "median": 0.009842705271104852,
+          "min": 0.0006006374340795178,
+          "max": 0.028937687568796663
+        },
+        "sharpe_annualised_display": {
+          "median": 0.15624810225268812,
+          "min": 0.009534823672142135,
+          "max": 0.4593715489459277
+        },
+        "alpha_sharpe_daily": {
+          "median": -0.0392552244799252,
+          "min": -0.05250573863013337,
+          "max": -0.00873558852143626
+        },
+        "alpha_annual_display": {
+          "median": -0.025396082970437293,
+          "min": -0.034633086297110385,
+          "max": -0.005718713513784967
+        },
+        "beta": {
+          "median": 0.5196036308435339,
+          "min": 0.5006347110521572,
+          "max": 0.5431430098841743
+        },
+        "annual_return": {
+          "median": 0.021177999552462357,
+          "min": 0.011666944350743336,
+          "max": 0.04124185267720426
+        },
+        "annual_volatility": {
+          "median": 0.0640142302233507,
+          "min": 0.06217952469452055,
+          "max": 0.06568606795035709
+        },
+        "max_drawdown": {
+          "median": 0.2098011815312364,
+          "min": 0.15803733700198397,
+          "max": 0.24262809521918594
+        },
+        "exposure": {
+          "median": 0.5313102119460502,
+          "min": 0.5207731213872833,
+          "max": 0.5460621387283237
+        },
+        "turnover": {
+          "median": 119.85476878612717,
+          "min": 118.6257225433526,
+          "max": 122.28251445086704
+        },
+        "annual_costs": {
+          "median": 0.02397095375722544,
+          "min": 0.023725144508670526,
+          "max": 0.024456502890173412
+        }
+      },
+      "seeds": {
+        "0": {
+          "sharpe_daily": 0.007342112541420438,
+          "sharpe_annualised_display": 0.11655242329468138,
+          "alpha_sharpe_daily": -0.04466208121849331,
+          "alpha_annual_display": -0.028327642963322748,
+          "beta": 0.5431430098841743,
+          "annual_return": 0.018729049667874254,
+          "annual_volatility": 0.06568606795035709,
+          "max_drawdown": 0.23275537422679005,
+          "exposure": 0.5396796724470135,
+          "turnover": 119.6271676300578,
+          "annual_costs": 0.023925433526011564
+        },
+        "1": {
+          "sharpe_daily": 0.016827025030123045,
+          "sharpe_annualised_display": 0.26712074120858836,
+          "alpha_sharpe_daily": -0.028678393844215957,
+          "alpha_annual_display": -0.01832474381584518,
+          "beta": 0.5225077943169126,
+          "annual_return": 0.028491433658043297,
+          "annual_volatility": 0.06394718651809841,
+          "max_drawdown": 0.23968691729458902,
+          "exposure": 0.5285404624277457,
+          "turnover": 122.28251445086704,
+          "annual_costs": 0.024456502890173412
+        },
+        "2": {
+          "sharpe_daily": 0.0006006374340795178,
+          "sharpe_annualised_display": 0.009534823672142135,
+          "alpha_sharpe_daily": -0.05250573863013337,
+          "alpha_annual_display": -0.034633086297110385,
+          "beta": 0.5246166752673779,
+          "annual_return": 0.011666944350743336,
+          "annual_volatility": 0.06435724441310409,
+          "max_drawdown": 0.23399021843652157,
+          "exposure": 0.5298651252408478,
+          "turnover": 120.8106936416185,
+          "annual_costs": 0.0241621387283237
+        },
+        "3": {
+          "sharpe_daily": 0.0034756008714935736,
+          "sharpe_annualised_display": 0.05517345337494814,
+          "alpha_sharpe_daily": -0.04532597522291643,
+          "alpha_annual_display": -0.02925279957638478,
+          "beta": 0.5006347110521572,
+          "annual_return": 0.014661488444828397,
+          "annual_volatility": 0.06217952469452055,
+          "max_drawdown": 0.15803733700198397,
+          "exposure": 0.5354046242774567,
+          "turnover": 120.43135838150289,
+          "annual_costs": 0.02408627167630058
+        },
+        "4": {
+          "sharpe_daily": 0.012136359381941624,
+          "sharpe_annualised_display": 0.19265873247793858,
+          "alpha_sharpe_daily": -0.03403437151963702,
+          "alpha_annual_display": -0.022505020882337304,
+          "beta": 0.5154615022485758,
+          "annual_return": 0.02347721923236401,
+          "annual_volatility": 0.06296397408859031,
+          "max_drawdown": 0.24262809521918594,
+          "exposure": 0.5294436416184971,
+          "turnover": 118.6257225433526,
+          "annual_costs": 0.023725144508670526
+        },
+        "5": {
+          "sharpe_daily": 0.018633477703487777,
+          "sharpe_annualised_display": 0.2957972883821736,
+          "alpha_sharpe_daily": -0.025529283150702818,
+          "alpha_annual_display": -0.01663588333816785,
+          "beta": 0.5151041809531656,
+          "annual_return": 0.03014421779713672,
+          "annual_volatility": 0.06297668768144267,
+          "max_drawdown": 0.18735115907966837,
+          "exposure": 0.5248675337186897,
+          "turnover": 119.11127167630059,
+          "annual_costs": 0.02382225433526012
+        },
+        "6": {
+          "sharpe_daily": 0.017111063099556165,
+          "sharpe_annualised_display": 0.27162970577615797,
+          "alpha_sharpe_daily": -0.02787451099348874,
+          "alpha_annual_display": -0.01851962347094747,
+          "beta": 0.5169670418788721,
+          "annual_return": 0.02880368182486248,
+          "annual_volatility": 0.06400980671687333,
+          "max_drawdown": 0.16562176097596248,
+          "exposure": 0.5327552986512525,
+          "turnover": 119.88511560693642,
+          "annual_costs": 0.02397702312138729
+        },
+        "7": {
+          "sharpe_daily": 0.007549051160268081,
+          "sharpe_annualised_display": 0.11983747202743768,
+          "alpha_sharpe_daily": -0.04447607744021338,
+          "alpha_annual_display": -0.028287145058537282,
+          "beta": 0.523211628679927,
+          "annual_return": 0.018878779872560703,
+          "annual_volatility": 0.06446851232882617,
+          "max_drawdown": 0.16963192157823626,
+          "exposure": 0.5207731213872833,
+          "turnover": 119.82442196531791,
+          "annual_costs": 0.023964884393063587
+        },
+        "8": {
+          "sharpe_daily": 0.028937687568796663,
+          "sharpe_annualised_display": 0.4593715489459277,
+          "alpha_sharpe_daily": -0.00873558852143626,
+          "alpha_annual_display": -0.005718713513784967,
+          "beta": 0.5222402198081956,
+          "annual_return": 0.04124185267720426,
+          "annual_volatility": 0.06401865372982808,
+          "max_drawdown": 0.15839612514932866,
+          "exposure": 0.5460621387283237,
+          "turnover": 120.32514450867052,
+          "annual_costs": 0.02406502890173411
+        },
+        "9": {
+          "sharpe_daily": 0.0035144369927586237,
+          "sharpe_annualised_display": 0.05578995768747016,
+          "alpha_sharpe_daily": -0.04719960737483132,
+          "alpha_annual_display": -0.031215116455359786,
+          "beta": 0.5150343363269856,
+          "annual_return": 0.014682804491472856,
+          "annual_volatility": 0.06423135613472229,
+          "max_drawdown": 0.2322512039828044,
+          "exposure": 0.5366088631984585,
+          "turnover": 119.62716763005781,
+          "annual_costs": 0.023925433526011564
+        }
+      }
+    }
+  },
+  "baselines": {
+    "buy_hold": {
+      "n_days": 4152,
+      "sharpe_daily": 0.045115570887889714,
+      "sharpe_annualised_display": 0.7161874849563702,
+      "annual_return": 0.07772908489527697,
+      "annual_volatility": 0.09225336763897642,
+      "max_drawdown": 0.1942941154845177,
+      "skewness": -0.3155194650680801,
+      "kurtosis": 7.567264686294166,
+      "lag1_autocorrelation": -0.005427913510379515,
+      "sharpe_ci95_low": 0.0144285107922798,
+      "sharpe_ci95_high": 0.07580263098349962,
+      "turnover": 0.06069364161849711,
+      "exposure": 1.0,
+      "annual_costs": 1.2138728323699422e-05
+    },
+    "flat": {
+      "annual_return": 0.01314337329545534,
+      "max_drawdown": 1.4568120542346463e-05,
+      "annual_volatility": 0.0011012621512674263,
+      "exposure": 0.0,
+      "turnover": 0.0,
+      "annual_costs": 0.0
+    }
+  }
+}
