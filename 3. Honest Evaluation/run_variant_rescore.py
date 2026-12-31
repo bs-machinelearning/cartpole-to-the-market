@@ -63,21 +63,39 @@ def delayed(position):
     return np.concatenate([[0.0], position[:-1]])
 
 
+def block_bootstrap_interval(x, *, block=21, draws=10_000, seed=0):
+    """95% interval for the yearly mean of a daily series: moving blocks of 21 sessions, as in the protocol's
+    break-it bootstrap."""
+    rng = np.random.default_rng(seed)
+    n, offsets = x.size, np.arange(block)
+    means = np.empty(draws)
+    for i in range(draws):
+        starts = rng.integers(0, n - block + 1, size=-(-n // block))
+        means[i] = x[(starts[:, None] + offsets).ravel()[:n]].mean()
+    low, high = np.percentile(means * metrics.TRADING_DAYS, [2.5, 97.5])
+    return float(low), float(high)
+
+
 def positions_of(table):
     return {e: table[f"{e}_position"].to_numpy(dtype=float) for e in hr.ETFS}
 
 
-def score(agent_positions, bench_positions, market, rf, bps):
-    """Protocol measures of the pooled sleeves. ``agent_positions``: one {etf: position} per seed."""
+def pooled_sleeves(agent_positions, bench_positions, market, rf, bps):
+    """(positions, returns, buy-and-hold returns) of every ETF x seed sleeve, in the same order."""
     bench = {e: sleeve_returns(bench_positions[e], market[e], rf, bps) for e in hr.ETFS}
     flat_list = [(p[e], e) for p in agent_positions for e in hr.ETFS]
     sleeves = [sleeve_returns(pos, market[e], rf, bps) for pos, e in flat_list]
-    benches = [bench[e] for _, e in flat_list]
+    return [pos for pos, _ in flat_list], sleeves, [bench[e] for _, e in flat_list]
+
+
+def score(agent_positions, bench_positions, market, rf, bps):
+    """Protocol measures of the pooled sleeves. ``agent_positions``: one {etf: position} per seed."""
+    positions, sleeves, benches = pooled_sleeves(agent_positions, bench_positions, market, rf, bps)
     out = metrics.summary(metrics.portfolio_returns(sleeves), rf, sleeves=sleeves, sleeve_benchmarks=benches)
     alpha = metrics.portfolio_alpha_series(sleeves, benches, rf)
     out["alpha_annual_display"] = float(alpha.mean() * metrics.TRADING_DAYS)
     out["alpha_sharpe_ci95_low"], out["alpha_sharpe_ci95_high"] = metrics.sharpe_interval(alpha)
-    out["annual_costs"] = float(np.mean([metrics.annual_costs(costs_paid(pos, bps)) for pos, _ in flat_list]))
+    out["annual_costs"] = float(np.mean([metrics.annual_costs(costs_paid(pos, bps)) for pos in positions]))
     return out
 
 
@@ -107,7 +125,7 @@ def evaluate():
     checked = json.loads(DSR_JSON.read_text(encoding="utf-8"))["configs"]
     family = hr.search_family(rows)
     names = hr.config_names(list(family))
-    agents = {}
+    agents, delay_effect = {}, {}
     for key in sorted(family, key=lambda k: k[1], reverse=True):  # PPO, DQN
         name = names[key]
         settings = dict(zip(hr.SETTINGS, key[3:]))
@@ -129,6 +147,11 @@ def evaluate():
             seeds = [score([p], bench, market, rf, bps)["alpha_sharpe_daily"] for p in pos]
             agents[name][v] = {**score(pos, bench, market, rf, bps), "seeds_with_positive_alpha": sum(x > 0 for x in seeds),
                                "seeds": len(seeds)}
+        on_time, late = (metrics.portfolio_alpha_series(*pooled_sleeves(*variants[v][:2], market, rf, BASE_BPS)[1:], rf)
+                         for v in (BASE, DELAY))
+        low, high = block_bootstrap_interval(late - on_time)
+        delay_effect[name] = {"alpha_annual_display": float((late - on_time).mean() * metrics.TRADING_DAYS),
+                              "ci95_low": low, "ci95_high": high}
         for k in ("sharpe_daily", "alpha_sharpe_daily", "alpha_annual_display", "annual_return", "max_drawdown", "annual_costs"):
             if not np.isclose(agents[name][BASE][k], checked[name][k], rtol=0, atol=1e-10):
                 raise ValueError(f"{name}: {k} at {BASE} differs from {DSR_JSON.name}")
@@ -148,7 +171,8 @@ def evaluate():
     for name, by_v in agents.items():
         a = [by_v[f"{b} bps"]["alpha_annual_display"] for b in SWEEP_BPS]
         break_even[name] = float(np.interp(0.0, a[::-1], SWEEP_BPS[::-1])) if a[0] > 0 > a[-1] else None
-    return {"days": len(days), "agents": agents, "buy_and_hold": bh, "break_even_cost_bps": break_even}
+    return {"days": len(days), "agents": agents, "buy_and_hold": bh, "break_even_cost_bps": break_even,
+            "delay_effect_on_alpha": delay_effect}
 
 
 def render(res):
@@ -174,6 +198,9 @@ def render(res):
         b = res["break_even_cost_bps"][name]
         lines += ["", f"Alpha is zero at a cost of about {b:.1f} bps per position change." if b is not None
                   else "Alpha does not change sign between 0 and 20 bps.", ""]
+        d = res["delay_effect_on_alpha"][name]
+        lines += [f"The one-day delay changes alpha by {pct(d['alpha_annual_display'])} a year (95% interval {pct(d['ci95_low'])} to "
+                  f"{pct(d['ci95_high'])}, moving-block bootstrap over test days, 21-session blocks, 10,000 draws, seed 0).", ""]
     lines += ["## Buy and hold", "", "| Variant | Daily Sharpe | Return per year | Max drawdown |", "|---|---:|---:|---:|"]
     for v, p in res["buy_and_hold"].items():
         lines.append(f"| {v} | {num(p['sharpe_daily'])} | {pct(p['annual_return'])} | {p['max_drawdown']:.1%} |")

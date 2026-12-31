@@ -470,5 +470,17 @@
   "break_even_cost_bps": {
     "PPO (code_version 1)": 0.7184258534743841,
     "DQN (code_version 1)": 0.055427904303805065
+  },
+  "delay_effect_on_alpha": {
+    "PPO (code_version 1)": {
+      "alpha_annual_display": -0.017254995685978745,
+      "ci95_low": -0.040820142095925924,
+      "ci95_high": 0.005657010137002584
+    },
+    "DQN (code_version 1)": {
+      "alpha_annual_display": -0.010486306064961481,
+      "ci95_low": -0.03029912357582599,
+      "ci95_high": 0.008364800779494613
+    }
   }
 }
